@@ -9,3 +9,4 @@
 - **Commercial clarity:** The project is intended to be proprietary; a complete license must precede distribution.
 - **Quiet motion:** Animation communicates state, stays restrained, and yields to reduced-motion preferences. See the [motion system](motion.md).
 - **Typographic identity:** Golos Text is the shared interface typeface; bundled font files retain their upstream license and attribution.
+- **Separate configuration from presence:** Settings is a normal application window. A future glanceable desktop Capsule is a distinct surface and must not be implied by launching the app.

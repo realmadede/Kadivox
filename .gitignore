@@ -6,6 +6,7 @@
 node_modules/
 web/landing/dist/
 web/landing/.wrangler/
+services/feedback-api/.wrangler/
 
 # IDE and OS files
 .idea/

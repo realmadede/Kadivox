@@ -7,11 +7,11 @@ Motion communicates state and hierarchy; it is not ambient decoration. Keep tran
 | --- | ---: | --- |
 | instant | 90 ms | immediate press/focus response |
 | fast | 150 ms | small control feedback and text reveal |
-| normal | 240 ms | state and capsule geometry changes |
-| slow | 380 ms | initial entrance or major section transition |
+| normal | 190 ms | Settings page and semantic state changes |
+| slow | 280 ms | major section transition |
 
 Easing categories: `standard` for routine property changes, `emphasized` for a deliberate state change, `enter` and `exit` for visibility, and `spring` only for restrained physical feedback. Keep spring overshoot low.
 
-Capsule urgency uses five levels: 0 Silent, 1 subtle state change, 2 compact expansion, 3 persistent attention state, and 4 critical error. In the current prototype, waiting and error remain visible with restrained amber/red accents; success is a short-height confirmation state. Nothing flashes or runs a continuous animation loop. Settings suppresses the capsule while it is open.
+The current Settings window uses only short page/control transitions. A future Capsule may use urgency levels from 0 Silent through 4 Critical, but no capsule or event-driven urgency animation is part of this Settings task.
 
-The desktop prototype centralizes duration tokens and collapses them to 1 ms under its Reduce motion control. The website uses matching CSS custom properties and disables non-essential motion under `prefers-reduced-motion: reduce`.
+The desktop centralizes duration tokens. Reduce Motion changes them to 0, 60, 90, and 120 ms respectively, retaining brief state feedback while eliminating sliding and longer transitions. The sidebar selection pill moves without bounce; the theme control uses a restrained segmented indicator; page content fades briefly. The setting persists locally. The future Capsule must observe this preference when it exists. The website uses matching CSS custom properties and disables non-essential motion under `prefers-reduced-motion: reduce`.

@@ -1,3 +1,3 @@
 # Services
 
-Placeholder for optional future public infrastructure. Cloudflare is planned for DNS, CDN, security, the public website, download delivery, and potentially license/update endpoints if later justified. No service or Cloudflare integration is implemented; no credentials or secrets belong here.
+Optional public infrastructure lives here. `feedback-api/` contains a local-development Cloudflare Worker + D1 scaffold for explicitly submitted user feedback. It is not deployed and has no production endpoint. Licensing and update services remain placeholders. Do not commit production credentials or secrets.

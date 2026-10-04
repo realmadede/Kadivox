@@ -19,24 +19,31 @@ export global DesignTokens {
     out property <length> radius-large: 18px;
     out property <float> opacity-subtle: 0.35;
 
-    out property <color> background: dark ? #171a19 : #f4f5f1;
-    out property <color> surface: dark ? #202523 : #ffffff;
-    out property <color> surface-elevated: dark ? #292f2c : #ffffff;
-    out property <color> surface-subtle: dark ? #252a28 : #ecefeb;
+    out property <color> background: dark ? #171a19 : #f3f5f1;
+    out property <color> surface-primary: dark ? #202523 : #fbfcf9;
+    out property <color> surface-secondary: dark ? #252a28 : #edf0eb;
+    out property <color> surface-elevated: dark ? #2b312e : #ffffff;
+    out property <color> surface-subtle: dark ? #1d2220 : #f6f8f4;
+    out property <color> surface: surface-primary;
     out property <color> text-primary: dark ? #f1f3ef : #202923;
     out property <color> text-secondary: dark ? #b1b9b3 : #667169;
     out property <color> text-tertiary: dark ? #89938c : #879088;
-    out property <color> border: dark ? #39413c : #dce1da;
+    out property <color> divider: dark ? #39413c : #dce1da;
+    out property <color> border: divider;
     out property <color> accent: dark ? #a6c4ad : #426b55;
     out property <color> accent-strong: dark ? #c3d9c9 : #315640;
-    out property <color> accent-subtle: dark ? #293a30 : #e7efe9;
+    out property <color> accent-soft: dark ? #293a30 : #e4ede6;
+    out property <color> accent-subtle: accent-soft;
+    out property <color> navigation-selected: dark ? #2b3930 : #e4ede6;
+    out property <color> navigation-hover: dark ? #2a302d : #e9ede8;
+    out property <color> navigation-focus: dark ? #c1d6c7 : #365e48;
     out property <color> success: dark ? #a6c4ad : #426b55;
     out property <color> warning: dark ? #e4b884 : #a96236;
     out property <color> danger: dark ? #e4a59a : #a84c41;
     out property <color> focus: dark ? #a6c4ad : #426b55;
 
-    out property <duration> motion-instant: reduce-motion ? 1ms : 90ms;
-    out property <duration> motion-fast: reduce-motion ? 1ms : 150ms;
-    out property <duration> motion-normal: reduce-motion ? 1ms : 240ms;
-    out property <duration> motion-slow: reduce-motion ? 1ms : 380ms;
+    out property <duration> motion-instant: reduce-motion ? 0ms : 90ms;
+    out property <duration> motion-fast: reduce-motion ? 60ms : 150ms;
+    out property <duration> motion-normal: reduce-motion ? 90ms : 190ms;
+    out property <duration> motion-slow: reduce-motion ? 120ms : 280ms;
 }

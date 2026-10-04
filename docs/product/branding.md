@@ -20,3 +20,5 @@ Canonical SVG sources live in `ui/assets/branding/`: `logo-mark.svg` is the stan
 ## Product Surfaces
 
 The capsule is a small, transient top-of-screen surface. Settings is a conventional application window for configuration. The capsule must not become a permanent overlay simply because Kadivox is installed or launched. See [UI architecture](../architecture/ui.md) for placement, presence, and platform limitations.
+
+The Settings palette uses muted evergreen accents with a soft mineral near-white light foundation and a charcoal dark foundation. The same semantic accent and Golos Text typography are used by the landing page; do not introduce a blue default, a second UI typeface, or capsule-specific styling into Settings.

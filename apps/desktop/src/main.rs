@@ -1,10 +1,13 @@
 mod bootstrap;
 mod lifecycle;
-mod placement;
-mod shutdown;
+mod platform;
+mod startup;
 
 slint::include_modules!();
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
+    slint::BackendSelector::new()
+        .backend_name("winit".into())
+        .select()?;
     bootstrap::run()
 }

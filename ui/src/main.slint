@@ -1,254 +1,433 @@
 import { DesignTokens } from "themes/design-tokens.slint";
-import { Button, CheckBox, Palette } from "std-widgets.slint";
+import { Palette, ScrollView } from "std-widgets.slint";
 
-export component MainWindow inherits Window {
-    title: "Kadivox Capsule";
-    icon: @image-url("../assets/branding/app-icon.svg");
-    no-frame: true;
-    always-on-top: true;
-    preferred-width: root.settings-open ? 156px : root.expanded ? 316px : root.capsule-state == "idle" ? 112px : root.capsule-state == "working" ? 166px : root.capsule-state == "waiting" ? 204px : root.capsule-state == "success" ? 184px : root.capsule-state == "error" ? 202px : root.capsule-state == "paused" ? 146px : 220px;
-    preferred-height: root.settings-open ? 48px : root.expanded ? 164px : root.capsule-state == "wellness" ? 58px : 48px;
-    min-width: 104px;
-    min-height: 44px;
-    background: #00000000;
-    animate preferred-width { duration: DesignTokens.motion-normal; easing: ease-in-out; }
-    animate preferred-height { duration: DesignTokens.motion-normal; easing: ease-in-out; }
+component KadivoxAction inherits Rectangle {
+    in property <string> label;
+    in property <bool> enabled: true;
+    in property <bool> primary: false;
+    callback clicked;
 
-    in-out property <string> app-state: "ready";
-    in-out property <string> capsule-state: "idle";
-    in-out property <string> presence-mode: "automatic";
-    in-out property <string> theme-mode: "system";
-    in-out property <bool> system-dark: false;
-    in-out property <bool> reduce-motion: false;
-    in-out property <bool> settings-open: false;
-    in-out property <bool> expanded: false;
-    in-out property <bool> explicitly-open: false;
+    height: 36px;
+    border-radius: 8px;
+    background: root.primary ? DesignTokens.accent : touch-area.has-hover ? DesignTokens.navigation-hover : DesignTokens.surface-secondary;
+    border-width: focus-scope.has-focus ? 1px : 0px;
+    border-color: DesignTokens.navigation-focus;
+    forward-focus: focus-scope;
+    accessible-role: button;
+    accessible-enabled: root.enabled;
+    accessible-label: root.label;
+    accessible-action-default => { if (root.enabled) { root.clicked(); } }
+    opacity: root.enabled ? 1 : 0.48;
+    animate background, opacity { duration: DesignTokens.motion-fast; }
 
-    callback set-state(string);
-    callback set-capsule-state(string);
-    callback open-settings();
-    callback toggle-expanded();
-    callback dismiss();
-
-    function state-label(state: string) -> string {
-        if (state == "working") { return "Working"; }
-        if (state == "waiting") { return "Waiting for you"; }
-        if (state == "success") { return "Complete"; }
-        if (state == "error") { return "Needs attention"; }
-        if (state == "paused") { return "Paused"; }
-        if (state == "wellness") { return "A gentle pause"; }
-        return "Kadivox";
+    Text {
+        text: root.label;
+        font-family: "Golos Text";
+        font-size: 13px;
+        font-weight: 500;
+        color: root.primary ? (DesignTokens.dark ? #17241b : #ffffff) : DesignTokens.text-primary;
+        horizontal-alignment: center;
+        vertical-alignment: center;
     }
+    touch-area := TouchArea {
+        clicked => {
+            focus-scope.focus();
+            if (root.enabled) { root.clicked(); }
+        }
+    }
+    focus-scope := FocusScope {
+        x: 0px;
+        width: 0px;
+        key-pressed(event) => {
+            if (root.enabled && (event.text == " " || event.text == "\n")) {
+                root.clicked();
+                return accept;
+            }
+            return reject;
+        }
+    }
+}
 
-    function state-color(state: string) -> color {
-        if (state == "waiting") { return DesignTokens.warning; }
-        if (state == "error") { return DesignTokens.danger; }
-        if (state == "success" || state == "working") { return DesignTokens.success; }
-        return DesignTokens.text-tertiary;
-    }
+component KadivoxField inherits Rectangle {
+    in-out property <string> text;
+    in property <string> placeholder;
+    in property <string> label;
+    in property <bool> enabled: true;
 
-    changed theme-mode => {
-        Palette.color-scheme = root.theme-mode == "system" ? (root.system-dark ? ColorScheme.dark : ColorScheme.light) : root.theme-mode == "dark" ? ColorScheme.dark : ColorScheme.light;
-        DesignTokens.dark = root.theme-mode == "dark" || (root.theme-mode == "system" && root.system-dark);
+    border-radius: 8px;
+    background: DesignTokens.surface-elevated;
+    border-width: text-input.has-focus ? 2px : 1px;
+    border-color: text-input.has-focus ? DesignTokens.navigation-focus : DesignTokens.divider;
+    forward-focus: text-input;
+    accessible-role: AccessibleRole.text-input;
+    accessible-enabled: root.enabled;
+    accessible-label: root.label;
+    accessible-value <=> root.text;
+    accessible-placeholder-text: root.text == "" ? root.placeholder : "";
+    accessible-action-set-value(value) => { root.text = value; }
+    animate border-color { duration: DesignTokens.motion-fast; }
+
+    Text {
+        x: 12px;
+        width: parent.width - 24px;
+        height: parent.height;
+        text: root.text == "" ? root.placeholder : "";
+        font-family: "Golos Text";
+        font-size: 13px;
+        color: DesignTokens.text-tertiary;
+        vertical-alignment: center;
+        accessible-role: none;
     }
-    changed system-dark => {
-        if (root.theme-mode == "system") { Palette.color-scheme = root.system-dark ? ColorScheme.dark : ColorScheme.light; }
-        DesignTokens.dark = root.theme-mode == "dark" || (root.theme-mode == "system" && root.system-dark);
+    text-input := TextInput {
+        x: 12px;
+        width: parent.width - 24px;
+        height: parent.height;
+        text <=> root.text;
+        enabled: root.enabled;
+        font-family: "Golos Text";
+        font-size: 13px;
+        color: DesignTokens.text-primary;
+        selection-background-color: DesignTokens.accent-soft;
+        selection-foreground-color: DesignTokens.text-primary;
+        single-line: true;
+        accessible-role: none;
     }
-    changed reduce-motion => { DesignTokens.reduce-motion = root.reduce-motion; }
-    init => {
-        root.system-dark = Palette.color-scheme == ColorScheme.dark;
-        DesignTokens.dark = root.system-dark;
-        DesignTokens.reduce-motion = root.reduce-motion;
-        Palette.color-scheme = root.system-dark ? ColorScheme.dark : ColorScheme.light;
+    public function focus-field() { text-input.focus(); }
+}
+
+component KadivoxToggle inherits Rectangle {
+    in-out property <bool> checked;
+    in property <string> label;
+    in property <bool> enabled: true;
+    callback toggled(bool);
+
+    width: 42px;
+    height: 24px;
+    border-radius: 12px;
+    background: root.checked ? DesignTokens.accent : DesignTokens.surface-secondary;
+    border-width: focus-scope.has-focus ? 1px : 0px;
+    border-color: DesignTokens.navigation-focus;
+    forward-focus: focus-scope;
+    accessible-role: switch;
+    accessible-enabled: root.enabled;
+    accessible-label: root.label;
+    accessible-checked: root.checked;
+    accessible-action-default => { root.toggle(); }
+    animate background { duration: DesignTokens.motion-fast; }
+
+    function toggle() {
+        if (root.enabled) {
+            root.checked = !root.checked;
+            root.toggled(root.checked);
+        }
     }
 
     Rectangle {
-        width: 100%;
-        height: 100%;
-        background: #00000000;
-
-        Rectangle {
-            x: 0;
-            y: 0;
-            width: 100%;
-            height: 100%;
-            border-radius: root.expanded ? 24px : 22px;
-            background: DesignTokens.surface-elevated;
-            border-width: 1px;
-            border-color: root.capsule-state == "error" ? DesignTokens.danger : root.capsule-state == "waiting" ? DesignTokens.warning : DesignTokens.border;
-            opacity: root.app-state == "paused" || root.settings-open ? 0.86 : 1;
-            animate width { duration: DesignTokens.motion-normal; easing: ease-in-out; }
-            animate height { duration: DesignTokens.motion-normal; easing: ease-in-out; }
-            animate opacity { duration: DesignTokens.motion-fast; }
-            animate border-radius { duration: DesignTokens.motion-normal; }
-            animate border-color { duration: DesignTokens.motion-normal; }
-
-            if root.settings-open: HorizontalLayout {
-                padding-left: 15px;
-                padding-right: 13px;
-                spacing: 10px;
-                Image {
-                    source: @image-url("../assets/branding/logo-mark.svg");
-                    width: 20px;
-                    height: 20px;
-                    colorize: DesignTokens.text-primary;
-                }
-                Text {
-                    text: "Settings";
-                    font-family: "Golos Text";
-                    font-size: 12px;
-                    font-weight: 500;
-                    color: DesignTokens.text-secondary;
-                    vertical-alignment: center;
-                }
-            }
-
-            if !root.settings-open: VerticalLayout {
-                spacing: 0px;
-                HorizontalLayout {
-                    height: root.expanded ? 52px : 46px;
-                    padding-left: 15px;
-                    padding-right: 13px;
-                    spacing: 10px;
-                    TouchArea {
-                        accessible-role: button;
-                        accessible-label: "Kadivox capsule. Open quick status";
-                        clicked => { root.toggle-expanded(); }
-                        HorizontalLayout {
-                            spacing: 10px;
-                            Image {
-                                source: @image-url("../assets/branding/logo-mark.svg");
-                                width: 20px;
-                                height: 20px;
-                                colorize: DesignTokens.text-primary;
-                                vertical-alignment: center;
-                            }
-                            if root.capsule-state != "idle": Rectangle {
-                                width: 7px;
-                                height: 7px;
-                                border-radius: 4px;
-                                background: root.state-color(root.capsule-state);
-                                y: (parent.height - self.height) / 2;
-                            }
-                            if root.capsule-state == "idle": Rectangle { horizontal-stretch: 1; }
-                            if root.capsule-state != "idle": Text {
-                                text: root.state-label(root.capsule-state);
-                                font-family: "Golos Text";
-                                font-size: 11px;
-                                font-weight: 500;
-                                color: DesignTokens.text-primary;
-                                vertical-alignment: center;
-                                overflow: elide;
-                                animate opacity { duration: DesignTokens.motion-fast; }
-                            }
-                        }
-                    }
-                    Rectangle { horizontal-stretch: 1; }
-                    if root.expanded: Button {
-                        text: "Settings";
-                        clicked => { root.open-settings(); }
-                    }
-                    if !root.expanded: TouchArea {
-                        width: 24px;
-                        height: 32px;
-                        accessible-role: button;
-                        accessible-label: "Open Kadivox settings";
-                        clicked => { root.open-settings(); }
-                        Text {
-                            text: "···";
-                            font-family: "Golos Text";
-                            font-size: 17px;
-                            color: DesignTokens.text-tertiary;
-                            horizontal-alignment: center;
-                            vertical-alignment: center;
-                            width: 100%; height: 100%;
-                        }
-                    }
-                }
-
-                if root.expanded: Rectangle {
-                    width: 100%; height: 1px; background: DesignTokens.border;
-                }
-                if root.expanded: VerticalLayout {
-                    padding-left: 16px;
-                    padding-right: 16px;
-                    padding-top: 10px;
-                    padding-bottom: 12px;
-                    spacing: 8px;
-                    Text {
-                        text: root.app-state == "active" ? root.state-label(root.capsule-state) : "No active Kadivox session";
-                        font-family: "Golos Text";
-                        font-size: 12px;
-                        font-weight: 500;
-                        color: DesignTokens.text-primary;
-                    }
-                    Text {
-                        text: root.presence-mode == "hidden" ? "Presence is hidden unless opened." : root.app-state == "paused" ? "Session paused. Nothing is being monitored." : root.app-state == "active" ? "Prototype state only. No agent is connected." : "Start a session from Settings when you are ready.";
-                        font-family: "Golos Text";
-                        font-size: 10px;
-                        color: DesignTokens.text-secondary;
-                        wrap: word-wrap;
-                    }
-                    HorizontalLayout {
-                        spacing: 8px;
-                        Button {
-                            text: "Settings";
-                            clicked => { root.open-settings(); }
-                            horizontal-stretch: 1;
-                        }
-                        Button {
-                            text: "Close";
-                            clicked => { root.dismiss(); }
-                        }
-                    }
-                }
-            }
+        x: root.checked ? 20px : 3px;
+        y: 3px;
+        width: 18px;
+        height: 18px;
+        border-radius: 9px;
+        background: DesignTokens.surface-elevated;
+        animate x { duration: DesignTokens.motion-fast; }
+    }
+    touch-area := TouchArea {
+        clicked => {
+            focus-scope.focus();
+            root.toggle();
         }
+    }
+    focus-scope := FocusScope {
+        x: 0px;
+        width: 0px;
+        key-pressed(event) => {
+            if (event.text == " " || event.text == "\n") {
+                root.toggle();
+                return accept;
+            }
+            return reject;
+        }
+    }
+}
+
+component NavigationRow inherits Rectangle {
+    in property <string> title;
+    in property <string> page;
+    in property <string> selected-page;
+    in property <string> glyph;
+    callback activate(string);
+
+    height: 34px;
+    border-radius: 7px;
+    background: root.selected-page == root.page ? transparent : touch-area.has-hover ? DesignTokens.navigation-hover : transparent;
+    border-width: focus-scope.has-focus ? 1px : 0px;
+    border-color: DesignTokens.navigation-focus;
+    forward-focus: focus-scope;
+    accessible-role: button;
+    accessible-label: root.title;
+    accessible-checkable: true;
+    accessible-checked: root.selected-page == root.page;
+    accessible-action-default => { root.activate(root.page); }
+    animate background, border-color { duration: DesignTokens.motion-fast; }
+
+    HorizontalLayout {
+        padding-left: 9px;
+        padding-right: 8px;
+        spacing: 9px;
+        Text {
+            width: 15px;
+            text: root.glyph;
+            font-family: "Golos Text";
+            font-size: 13px;
+            color: root.selected-page == root.page ? DesignTokens.accent : DesignTokens.text-tertiary;
+            vertical-alignment: center;
+            horizontal-alignment: center;
+        }
+        Text {
+            text: root.title;
+            font-family: "Golos Text";
+            font-size: 13px;
+            font-weight: root.selected-page == root.page ? 600 : 400;
+            color: root.selected-page == root.page ? DesignTokens.accent-strong : DesignTokens.text-secondary;
+            vertical-alignment: center;
+        }
+    }
+    touch-area := TouchArea {
+        clicked => {
+            focus-scope.focus();
+            root.activate(root.page);
+        }
+    }
+    focus-scope := FocusScope {
+        x: 0px;
+        width: 0px;
+        key-pressed(event) => {
+            if (event.text == Key.UpArrow) {
+                root.activate("previous");
+                return accept;
+            }
+            if (event.text == Key.DownArrow) {
+                root.activate("next");
+                return accept;
+            }
+            if (event.text == " " || event.text == "\n") {
+                root.activate(root.page);
+                return accept;
+            }
+            return reject;
+        }
+    }
+}
+
+component SegmentChoice inherits Rectangle {
+    in property <string> label;
+    in property <string> value;
+    in property <bool> selected;
+    in property <bool> in-segment: false;
+    callback choose(string);
+
+    border-radius: 6px;
+    background: root.in-segment ? transparent : root.selected ? DesignTokens.accent-soft : touch-area.has-hover ? DesignTokens.navigation-hover : transparent;
+    border-width: focus-scope.has-focus ? 1px : 0px;
+    border-color: DesignTokens.navigation-focus;
+    forward-focus: focus-scope;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-checkable: true;
+    accessible-checked: root.selected;
+    accessible-action-default => { root.choose(root.value); }
+    animate background { duration: DesignTokens.motion-fast; }
+
+    Text {
+        text: root.label;
+        font-family: "Golos Text";
+        font-size: 12px;
+        font-weight: root.selected ? 600 : 400;
+        color: root.selected ? DesignTokens.accent-strong : DesignTokens.text-secondary;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    touch-area := TouchArea {
+        clicked => {
+            focus-scope.focus();
+            root.choose(root.value);
+        }
+    }
+    focus-scope := FocusScope {
+        x: 0px;
+        width: 0px;
+        key-pressed(event) => {
+            if (event.text == " " || event.text == "\n") {
+                root.choose(root.value);
+                return accept;
+            }
+            return reject;
+        }
+    }
+}
+
+component SegmentedControl inherits Rectangle {
+    in property <[string]> options;
+    in property <string> selected;
+    callback choose(string);
+
+    height: 38px;
+    background: DesignTokens.surface-secondary;
+    border-radius: 9px;
+    Rectangle {
+        x: root.selected == root.options[0] ? 3px : root.selected == root.options[1] ? 3px + (root.width - 6px) / 3 : 3px + 2 * (root.width - 6px) / 3;
+        y: 3px;
+        width: (root.width - 6px) / 3;
+        height: root.height - 6px;
+        border-radius: 6px;
+        background: DesignTokens.surface-elevated;
+        border-width: 1px;
+        border-color: DesignTokens.divider;
+        drop-shadow-color: #00000010;
+        drop-shadow-blur: 5px;
+        drop-shadow-offset-y: 1px;
+        animate x { duration: DesignTokens.motion-fast; }
+    }
+    for option[index] in root.options: SegmentChoice {
+        x: 3px + index * (root.width - 6px) / 3;
+        y: 3px;
+        width: (root.width - 6px) / 3;
+        height: root.height - 6px;
+        label: option;
+        value: option;
+        selected: root.selected == option;
+        in-segment: true;
+        choose(value) => { root.choose(value); }
     }
 }
 
 export component SettingsWindow inherits Window {
     title: "Kadivox Settings";
     icon: @image-url("../assets/branding/app-icon.svg");
-    preferred-width: 900px;
-    preferred-height: 650px;
-    min-width: 740px;
-    min-height: 560px;
+    preferred-width: 960px;
+    preferred-height: 680px;
+    min-width: 760px;
+    min-height: 520px;
     background: DesignTokens.background;
 
-    in-out property <string> selected-section: "General";
-    in-out property <string> app-state: "ready";
-    in-out property <string> capsule-state: "idle";
-    in-out property <string> presence-mode: "automatic";
+    in-out property <string> selected-page: "General";
     in-out property <string> theme-mode: "system";
     in-out property <bool> system-dark: false;
+    in-out property <bool> system-appearance-known: false;
     in-out property <bool> reduce-motion: false;
-    in-out property <bool> capsule-explicitly-open: false;
+    in-out property <string> presence-mode: "automatic";
+    in-out property <bool> launch-at-login: false;
+    in-out property <int> feedback-rating: 0;
+    in-out property <string> feedback-category: "bug";
+    in-out property <string> feedback-message: "";
+    in-out property <string> feedback-email: "";
+    in-out property <string> feedback-status: "";
+    in-out property <bool> feedback-sending: false;
+    in-out property <bool> page-transition-visible: true;
+    in-out property <string> search-query: "";
+    in-out property <[string]> search-results: [];
+    in-out property <bool> focus-search-request: false;
+    in property <string> platform-label: "Desktop";
+    in property <string> build-channel: "Development";
+    in property <bool> feedback-endpoint-configured: false;
 
-    callback set-state(string);
-    callback set-capsule-state(string);
-    callback set-presence(string);
+    callback navigate(string);
+    callback search-changed(string);
+    callback select-search-result(string);
     callback set-theme(string);
     callback set-reduce-motion(bool);
-    callback set-capsule-open(bool);
+    callback set-presence(string);
+    callback set-launch-at-login(bool);
+    callback send-feedback(int, string, string, string);
     callback close-settings();
 
-    function state-label(state: string) -> string {
-        if (state == "off") { return "Off"; }
-        if (state == "active") { return "Active"; }
-        if (state == "paused") { return "Paused"; }
-        return "Ready";
+    function page-title(page: string) -> string {
+        if (page == "General") { return "General"; }
+        if (page == "Appearance") { return "Appearance"; }
+        if (page == "Presence") { return "Presence"; }
+        if (page == "Agents") { return "Agents"; }
+        if (page == "Notifications") { return "Notifications"; }
+        if (page == "Wellness") { return "Wellness"; }
+        if (page == "Attention") { return "Attention"; }
+        if (page == "PrivacySecurity") { return "Privacy & Security"; }
+        if (page == "Feedback") { return "Feedback"; }
+        if (page == "About") { return "About"; }
+        return "About";
     }
-    function section-description(section: string) -> string {
-        if (section == "Notifications") { return "Notification preferences will be designed with clear urgency levels and quiet defaults. No notifications are connected yet."; }
-        if (section == "Agents") { return "Agent adapters are planned. No agents are detected, monitored, or connected by this prototype."; }
-        if (section == "Wellness") { return "Wellbeing concepts are planned. No sensing, scheduling, or recommendations are active."; }
-        if (section == "Attention") { return "Attention tools are planned. No attention signals are captured or inferred."; }
-        if (section == "Privacy") { return "Kadivox is intended to process locally by default. This foundation stores no product activity."; }
-        if (section == "Permissions") { return "No sensitive permissions are requested by this shell. Future capabilities should request narrow, explicit access."; }
-        if (section == "About") { return "Kadivox is proprietary software in active development. This is a visual foundation, not a release build."; }
-        return "Configure the Kadivox desktop shell. Product monitoring remains off until you explicitly start a prototype session.";
+
+    function page-glyph(page: string) -> string {
+        if (page == "General") { return "◉"; }
+        if (page == "Appearance") { return "◐"; }
+        if (page == "Presence") { return "○"; }
+        if (page == "Agents") { return "⌘"; }
+        if (page == "Notifications") { return "◌"; }
+        if (page == "Wellness") { return "+"; }
+        if (page == "Attention") { return "◎"; }
+        if (page == "PrivacySecurity") { return "◇"; }
+        if (page == "Feedback") { return "↗"; }
+        return "ⓘ";
+    }
+
+    function navigation-y(page: string) -> length {
+        if (page == "General") { return 30px; }
+        if (page == "Appearance") { return 64px; }
+        if (page == "Presence") { return 98px; }
+        if (page == "Agents") { return 152px; }
+        if (page == "Notifications") { return 186px; }
+        if (page == "Wellness") { return 240px; }
+        if (page == "Attention") { return 274px; }
+        if (page == "PrivacySecurity") { return 328px; }
+        if (page == "Feedback") { return 382px; }
+        return 416px;
+    }
+
+    function navigate-to(page: string) {
+        root.selected-page = page;
+        root.search-query = "";
+        root.navigate(page);
+    }
+
+    function navigate-by-key(direction: string) {
+        if (direction == "previous") {
+            if (root.selected-page == "General") { root.navigate-to("About"); }
+            else if (root.selected-page == "Appearance") { root.navigate-to("General"); }
+            else if (root.selected-page == "Presence") { root.navigate-to("Appearance"); }
+            else if (root.selected-page == "Agents") { root.navigate-to("Presence"); }
+            else if (root.selected-page == "Notifications") { root.navigate-to("Agents"); }
+            else if (root.selected-page == "Wellness") { root.navigate-to("Notifications"); }
+            else if (root.selected-page == "Attention") { root.navigate-to("Wellness"); }
+            else if (root.selected-page == "PrivacySecurity") { root.navigate-to("Attention"); }
+            else if (root.selected-page == "Feedback") { root.navigate-to("PrivacySecurity"); }
+            else { root.navigate-to("Feedback"); }
+        } else {
+            if (root.selected-page == "General") { root.navigate-to("Appearance"); }
+            else if (root.selected-page == "Appearance") { root.navigate-to("Presence"); }
+            else if (root.selected-page == "Presence") { root.navigate-to("Agents"); }
+            else if (root.selected-page == "Agents") { root.navigate-to("Notifications"); }
+            else if (root.selected-page == "Notifications") { root.navigate-to("Wellness"); }
+            else if (root.selected-page == "Wellness") { root.navigate-to("Attention"); }
+            else if (root.selected-page == "Attention") { root.navigate-to("PrivacySecurity"); }
+            else if (root.selected-page == "PrivacySecurity") { root.navigate-to("Feedback"); }
+            else if (root.selected-page == "Feedback") { root.navigate-to("About"); }
+            else { root.navigate-to("General"); }
+        }
+    }
+
+    function navigate-row(page: string) {
+        if (page == "previous" || page == "next") {
+            root.navigate-by-key(page);
+        } else {
+            root.navigate-to(page);
+        }
+    }
+
+    function result-title(result: string) -> string {
+        if (result == "launch-at-login") { return "Launch at login"; }
+        if (result == "theme") { return "Theme"; }
+        if (result == "reduce-motion") { return "Reduce Motion"; }
+        if (result == "presence") { return "Desktop Presence"; }
+        if (result == "Feedback") { return "Feedback"; }
+        return root.page-title(result);
     }
 
     changed theme-mode => {
@@ -256,133 +435,336 @@ export component SettingsWindow inherits Window {
         DesignTokens.dark = root.theme-mode == "dark" || (root.theme-mode == "system" && root.system-dark);
     }
     changed system-dark => {
-        if (root.theme-mode == "system") { Palette.color-scheme = root.system-dark ? ColorScheme.dark : ColorScheme.light; }
+        if (root.theme-mode == "system") {
+            Palette.color-scheme = root.system-dark ? ColorScheme.dark : ColorScheme.light;
+        }
         DesignTokens.dark = root.theme-mode == "dark" || (root.theme-mode == "system" && root.system-dark);
     }
     changed reduce-motion => { DesignTokens.reduce-motion = root.reduce-motion; }
+    changed selected-page => {
+        root.page-transition-visible = false;
+        page-transition-timer.start();
+    }
+    changed search-query => { root.search-changed(root.search-query); }
+    changed focus-search-request => {
+        search-field.focus();
+    }
     init => {
-        root.system-dark = Palette.color-scheme == ColorScheme.dark;
         DesignTokens.dark = root.system-dark;
         DesignTokens.reduce-motion = root.reduce-motion;
         Palette.color-scheme = root.system-dark ? ColorScheme.dark : ColorScheme.light;
     }
 
+    page-transition-timer := Timer {
+        interval: DesignTokens.motion-instant;
+        running: false;
+        triggered => { root.page-transition-visible = true; }
+    }
+
     Rectangle {
-        width: 100%; height: 100%; background: DesignTokens.background;
-        animate background { duration: DesignTokens.motion-normal; }
-        HorizontalLayout {
+        width: 100%;
+        height: 100%;
+        background: DesignTokens.background;
+        animate background { duration: DesignTokens.motion-fast; }
+
+        VerticalLayout {
             spacing: 0px;
-            Rectangle {
-                width: 220px; height: 100%; background: DesignTokens.surface-subtle;
-                VerticalLayout {
-                    padding-left: 22px; padding-right: 16px; padding-top: 22px; padding-bottom: 18px; spacing: 0px;
-                    HorizontalLayout {
-                        height: 40px; spacing: 10px;
-                        Image { source: @image-url("../assets/branding/logo-mark.svg"); width: 22px; height: 22px; colorize: DesignTokens.text-primary; }
-                        Text { text: "Kadivox"; font-family: "Golos Text"; font-size: 16px; font-weight: 600; color: DesignTokens.text-primary; vertical-alignment: center; }
-                    }
-                    Rectangle { height: 22px; }
-                    Text { text: "PREFERENCES"; font-family: "Golos Text"; font-size: 9px; font-weight: 600; color: DesignTokens.text-tertiary; }
-                    Rectangle { height: 10px; }
-                    for section[index] in ["General", "Appearance", "Desktop Presence", "Notifications", "Agents", "Wellness", "Attention", "Privacy", "Permissions", "About"]: Button {
-                        text: section;
-                        checkable: true;
-                        checked: root.selected-section == section;
-                        horizontal-stretch: 1;
-                        clicked => { root.selected-section = section; }
-                    }
-                    Rectangle { vertical-stretch: 1; }
-                    Text { text: "FOUNDATION  ·  PROTOTYPE"; font-family: "Golos Text"; font-size: 8px; color: DesignTokens.text-tertiary; }
+            HorizontalLayout {
+                height: 58px;
+                padding-left: 23px;
+                padding-right: 22px;
+                spacing: 11px;
+                Image { source: @image-url("../assets/branding/logo-mark.svg"); width: 21px; height: 21px; colorize: DesignTokens.text-primary; }
+                Text { text: "Kadivox"; font-family: "Golos Text"; font-size: 15px; font-weight: 600; color: DesignTokens.text-primary; vertical-alignment: center; }
+                Rectangle { horizontal-stretch: 1; }
+                search-field := KadivoxField {
+                    width: 276px;
+                    height: 34px;
+                    text <=> root.search-query;
+                    placeholder: "Search settings";
+                    label: "Search settings. Command-F or Control-F";
                 }
+                Text { text: root.platform-label == "macOS" ? "⌘F  ·  ⌘," : "Ctrl+F  ·  Ctrl+,"; font-family: "Golos Text"; font-size: 8px; color: DesignTokens.text-tertiary; vertical-alignment: center; }
             }
-            Rectangle { width: 1px; height: 100%; background: DesignTokens.border; }
-            VerticalLayout {
-                padding-left: 34px; padding-right: 34px; padding-top: 26px; padding-bottom: 20px; spacing: 0px;
-                HorizontalLayout {
-                    height: 38px;
+            Rectangle { width: 100%; height: 1px; background: DesignTokens.border; }
+            HorizontalLayout {
+                spacing: 0px;
+                Rectangle {
+                    width: 218px;
+                    height: 100%;
+                    background: DesignTokens.surface-subtle;
+                    Rectangle {
+                        x: 14px;
+                        y: root.navigation-y(root.selected-page);
+                        width: parent.width - 25px;
+                        height: 34px;
+                        border-radius: 7px;
+                        background: DesignTokens.navigation-selected;
+                        animate y { duration: DesignTokens.motion-fast; }
+                    }
                     VerticalLayout {
-                        spacing: 2px;
-                        Text { text: root.selected-section; font-family: "Golos Text"; font-size: 20px; font-weight: 600; color: DesignTokens.text-primary; }
-                        Text { text: "Kadivox preferences"; font-family: "Golos Text"; font-size: 10px; color: DesignTokens.text-tertiary; }
-                    }
-                    Rectangle { horizontal-stretch: 1; }
-                    Button { text: "Close"; clicked => { root.close-settings(); } }
-                }
-                Rectangle { height: 18px; }
-                Rectangle { width: 100%; height: 1px; background: DesignTokens.border; }
-                Rectangle { height: 22px; }
-
-                if root.selected-section == "General": VerticalLayout {
-                    spacing: 18px;
-                    Text { text: "Session"; font-family: "Golos Text"; font-size: 13px; font-weight: 600; color: DesignTokens.text-primary; }
-                    Text { text: "Installing or launching Kadivox does not start monitoring. Session controls below change prototype UI state only."; font-family: "Golos Text"; font-size: 11px; color: DesignTokens.text-secondary; wrap: word-wrap; }
-                    HorizontalLayout {
-                        spacing: 12px;
-                        Button { text: "Off"; checked: root.app-state == "off"; checkable: true; clicked => { root.set-state("off"); } }
-                        Button { text: "Ready"; checked: root.app-state == "ready"; checkable: true; clicked => { root.set-state("ready"); } }
-                        Button { text: "Active"; checked: root.app-state == "active"; checkable: true; clicked => { root.set-state("active"); } }
-                        Button { text: "Paused"; checked: root.app-state == "paused"; checkable: true; clicked => { root.set-state("paused"); } }
-                    }
-                    Text { text: "Current state: " + root.state-label(root.app-state); font-family: "Golos Text"; font-size: 11px; color: DesignTokens.text-tertiary; }
-                    Rectangle { height: 8px; }
-                    Text { text: "Capsule preview state"; font-family: "Golos Text"; font-size: 13px; font-weight: 600; color: DesignTokens.text-primary; }
-                    HorizontalLayout {
-                        spacing: 8px;
-                        for state[index] in ["idle", "working", "waiting", "success", "error", "paused", "wellness"]: Button {
-                            text: state;
-                            checked: root.capsule-state == state;
-                            checkable: true;
-                            clicked => { root.set-capsule-state(state); }
+                        padding-left: 16px;
+                        padding-right: 13px;
+                        padding-top: 14px;
+                        padding-bottom: 8px;
+                        spacing: 0px;
+                        Text { text: "EVERYDAY"; height: 12px; font-family: "Golos Text"; font-size: 10px; font-weight: 600; color: DesignTokens.text-tertiary; }
+                        Rectangle { height: 4px; }
+                        for page[index] in ["General", "Appearance", "Presence"]: NavigationRow {
+                            title: root.page-title(page);
+                            page: page;
+                            glyph: root.page-glyph(page);
+                            selected-page: root.selected-page;
+                            activate(page) => { root.navigate-row(page); }
+                        }
+                        Rectangle { height: 4px; }
+                        Text { text: "ACTIVITY"; height: 12px; font-family: "Golos Text"; font-size: 10px; font-weight: 600; color: DesignTokens.text-tertiary; }
+                        Rectangle { height: 4px; }
+                        for page[index] in ["Agents", "Notifications"]: NavigationRow {
+                            title: root.page-title(page);
+                            page: page;
+                            glyph: root.page-glyph(page);
+                            selected-page: root.selected-page;
+                            activate(page) => { root.navigate-row(page); }
+                        }
+                        Rectangle { height: 4px; }
+                        Text { text: "WELLBEING"; height: 12px; font-family: "Golos Text"; font-size: 10px; font-weight: 600; color: DesignTokens.text-tertiary; }
+                        Rectangle { height: 4px; }
+                        for page[index] in ["Wellness", "Attention"]: NavigationRow {
+                            title: root.page-title(page);
+                            page: page;
+                            glyph: root.page-glyph(page);
+                            selected-page: root.selected-page;
+                            activate(page) => { root.navigate-row(page); }
+                        }
+                        Rectangle { height: 4px; }
+                        Text { text: "PRIVACY"; height: 12px; font-family: "Golos Text"; font-size: 10px; font-weight: 600; color: DesignTokens.text-tertiary; }
+                        Rectangle { height: 4px; }
+                        NavigationRow {
+                            title: "Privacy & Security";
+                            page: "PrivacySecurity";
+                            glyph: root.page-glyph("PrivacySecurity");
+                            selected-page: root.selected-page;
+                            activate(page) => { root.navigate-row(page); }
+                        }
+                        Rectangle { height: 4px; }
+                        Text { text: "APP"; height: 12px; font-family: "Golos Text"; font-size: 10px; font-weight: 600; color: DesignTokens.text-tertiary; }
+                        Rectangle { height: 4px; }
+                        for page[index] in ["Feedback", "About"]: NavigationRow {
+                            title: root.page-title(page);
+                            page: page;
+                            glyph: root.page-glyph(page);
+                            selected-page: root.selected-page;
+                            activate(page) => { root.navigate-row(page); }
                         }
                     }
-                    Text { text: "All capsule signals here are illustrations. No agent events or wellbeing data are connected."; font-family: "Golos Text"; font-size: 10px; color: DesignTokens.text-tertiary; wrap: word-wrap; }
                 }
+                Rectangle { width: 1px; height: 100%; background: DesignTokens.border; }
+                ScrollView {
+                    vertical-stretch: 1;
+                    horizontal-scrollbar-policy: ScrollBarPolicy.always-off;
+                    opacity: root.page-transition-visible ? 1.0 : 0.86;
+                    animate opacity { duration: DesignTokens.motion-normal; }
+                    VerticalLayout {
+                        padding-left: 34px;
+                        padding-right: 38px;
+                        padding-top: 25px;
+                        padding-bottom: 24px;
+                        spacing: 0px;
 
-                if root.selected-section == "Appearance": VerticalLayout {
-                    spacing: 18px;
-                    Text { text: "Color theme"; font-family: "Golos Text"; font-size: 13px; font-weight: 600; color: DesignTokens.text-primary; }
-                    Text { text: "System follows the color scheme supplied by the selected platform backend. Live OS changes are not watched by this prototype."; font-family: "Golos Text"; font-size: 11px; color: DesignTokens.text-secondary; wrap: word-wrap; }
-                    HorizontalLayout {
-                        spacing: 10px;
-                        for mode[index] in ["system", "light", "dark"]: Button {
-                            text: mode == "system" ? "System" : mode == "light" ? "Light" : "Dark";
-                            checked: root.theme-mode == mode;
-                            checkable: true;
-                            clicked => { root.theme-mode = mode; root.set-theme(mode); }
+                        HorizontalLayout {
+                            height: 45px;
+                            VerticalLayout {
+                                spacing: 2px;
+                                Text { text: root.search-query == "" ? root.page-title(root.selected-page) : "Search results"; font-family: "Golos Text"; font-size: 26px; font-weight: 600; color: DesignTokens.text-primary; }
+                                Text { text: root.search-query == "" ? "Kadivox preferences" : "Matches for “" + root.search-query + "”"; font-family: "Golos Text"; font-size: 13px; color: DesignTokens.text-tertiary; }
+                            }
+                            Rectangle { horizontal-stretch: 1; }
+                            KadivoxAction { label: "Close"; clicked => { root.close-settings(); } }
+                        }
+                        Rectangle { height: 15px; }
+                        Rectangle { width: 100%; height: 1px; background: DesignTokens.border; }
+                        Rectangle { height: 20px; }
+
+                        if root.search-query != "": VerticalLayout {
+                            spacing: 6px;
+                            for result[index] in root.search-results: KadivoxAction {
+                                label: root.result-title(result) + "  ·  " + root.page-title(result == "launch-at-login" || result == "theme" || result == "reduce-motion" ? (result == "launch-at-login" ? "General" : "Appearance") : result == "presence" ? "Presence" : result);
+                                horizontal-stretch: 1;
+                                clicked => { root.select-search-result(result); }
+                            }
+                            if root.search-results.length == 0: Text { text: "No matching settings"; font-family: "Golos Text"; font-size: 11px; color: DesignTokens.text-secondary; }
+                        }
+
+                        if root.search-query == "" && root.selected-page == "General": VerticalLayout {
+                            spacing: 0px;
+                            Text { text: "Startup"; font-family: "Golos Text"; font-size: 12px; font-weight: 600; color: DesignTokens.text-primary; }
+                            Rectangle { height: 4px; }
+                            Text { text: "Kadivox opens manually. Launching the app never starts a session."; font-family: "Golos Text"; font-size: 13px; color: DesignTokens.text-secondary; wrap: word-wrap; }
+                            Rectangle { height: 12px; }
+                            if root.platform-label == "Linux GNOME + Wayland": HorizontalLayout {
+                                height: 56px;
+                                Text { text: "Launch at login"; font-family: "Golos Text"; font-size: 11px; font-weight: 500; color: DesignTokens.text-primary; }
+                                Rectangle { horizontal-stretch: 1; }
+                                launch-at-login-toggle := KadivoxToggle { label: "Launch Kadivox at login"; checked <=> root.launch-at-login; toggled(enabled) => { root.set-launch-at-login(enabled); } }
+                            }
+                            if root.platform-label == "Linux GNOME + Wayland": Rectangle { width: 100%; height: 1px; background: DesignTokens.border; }
+                            Text { text: root.platform-label == "Linux GNOME + Wayland" ? "Launch at login starts the app only. Sessions remain manual." : "Launch at login is not offered here until a native integration can manage it safely."; font-family: "Golos Text"; font-size: 10px; color: DesignTokens.text-tertiary; wrap: word-wrap; }
+                        }
+
+                        if root.search-query == "" && root.selected-page == "Appearance": VerticalLayout {
+                            spacing: 0px;
+                            Text { text: "Theme"; font-family: "Golos Text"; font-size: 12px; font-weight: 600; color: DesignTokens.text-primary; }
+                            Rectangle { height: 4px; }
+                            Text { text: "Choose how Kadivox looks."; font-family: "Golos Text"; font-size: 10px; color: DesignTokens.text-secondary; }
+                            Rectangle { height: 10px; }
+                            HorizontalLayout {
+                                height: 54px;
+                                VerticalLayout {
+                                    spacing: 2px;
+                                    Text { text: "Theme"; font-family: "Golos Text"; font-size: 15px; font-weight: 500; color: DesignTokens.text-primary; }
+                                    Text { text: "Follow your desktop, or choose a fixed look."; font-family: "Golos Text"; font-size: 13px; color: DesignTokens.text-secondary; }
+                                }
+                                Rectangle { horizontal-stretch: 1; }
+                                SegmentedControl {
+                                    width: 228px;
+                                    options: ["System", "Light", "Dark"];
+                                    selected: root.theme-mode == "system" ? "System" : root.theme-mode == "light" ? "Light" : "Dark";
+                                    choose(value) => {
+                                        root.theme-mode = value == "System" ? "system" : value == "Light" ? "light" : "dark";
+                                        root.set-theme(root.theme-mode);
+                                    }
+                                }
+                            }
+                            Rectangle { width: 100%; height: 1px; background: DesignTokens.border; }
+                            HorizontalLayout {
+                                height: 68px;
+                                VerticalLayout {
+                                    spacing: 2px;
+                                    Text { text: "Reduce Motion"; font-family: "Golos Text"; font-size: 15px; font-weight: 500; color: DesignTokens.text-primary; }
+                                    Text { text: "Use gentler, simpler transitions throughout Kadivox."; font-family: "Golos Text"; font-size: 13px; color: DesignTokens.text-secondary; }
+                                }
+                                Rectangle { horizontal-stretch: 1; }
+                                reduce-motion-toggle := KadivoxToggle { label: "Reduce Motion"; checked <=> root.reduce-motion; toggled(enabled) => { root.set-reduce-motion(enabled); } }
+                            }
+                            Rectangle { width: 100%; height: 1px; background: DesignTokens.border; }
+                            Rectangle { height: 8px; }
+                            Text { text: "System follows GNOME's appearance portal on Wayland and native theme updates on Windows and macOS."; font-family: "Golos Text"; font-size: 12px; color: DesignTokens.text-tertiary; wrap: word-wrap; }
+                        }
+
+                        if root.search-query == "" && root.selected-page == "Presence": VerticalLayout {
+                            spacing: 0px;
+                            Text { text: "Desktop Presence"; font-family: "Golos Text"; font-size: 12px; font-weight: 600; color: DesignTokens.text-primary; }
+                            Rectangle { height: 4px; }
+                            Text { text: "Choose a preference for future Kadivox desktop presence."; font-family: "Golos Text"; font-size: 10px; color: DesignTokens.text-secondary; }
+                            Rectangle { height: 10px; }
+                            SegmentedControl {
+                                width: 330px;
+                                options: ["Automatic", "Minimal", "Hidden"];
+                                selected: root.presence-mode == "automatic" ? "Automatic" : root.presence-mode == "minimal" ? "Minimal" : "Hidden";
+                                choose(value) => {
+                                    root.presence-mode = value == "Automatic" ? "automatic" : value == "Minimal" ? "minimal" : "hidden";
+                                    root.set-presence(root.presence-mode);
+                                }
+                            }
+                            Rectangle { height: 6px; }
+                            Text { text: root.presence-mode == "automatic" ? "Kadivox stays quiet and becomes visible when something needs your attention." : root.presence-mode == "minimal" ? "Keep a small Kadivox presence visible during an active session." : "Keep the desktop presence hidden unless explicitly opened."; font-family: "Golos Text"; font-size: 10px; color: DesignTokens.text-secondary; wrap: word-wrap; }
+                            Rectangle { height: 8px; }
+                            Text { text: "Desktop presence will use this preference when the Kadivox capsule is enabled."; font-family: "Golos Text"; font-size: 9px; color: DesignTokens.text-tertiary; wrap: word-wrap; }
+                        }
+
+                        if root.search-query == "" && root.selected-page == "Agents": VerticalLayout { spacing: 7px; Text { text: "Agents"; font-family: "Golos Text"; font-size: 15px; font-weight: 600; color: DesignTokens.text-primary; } Text { text: "Your compatible agents will appear here as Kadivox connects to them."; font-family: "Golos Text"; font-size: 13px; color: DesignTokens.text-secondary; wrap: word-wrap; } }
+                        if root.search-query == "" && root.selected-page == "Notifications": VerticalLayout { spacing: 7px; Text { text: "Notifications"; font-family: "Golos Text"; font-size: 15px; font-weight: 600; color: DesignTokens.text-primary; } Text { text: "Notification preferences will appear here when Kadivox delivers notification controls. No event toggles are active yet."; font-family: "Golos Text"; font-size: 13px; color: DesignTokens.text-secondary; wrap: word-wrap; } }
+                        if root.search-query == "" && root.selected-page == "Wellness": VerticalLayout { spacing: 7px; Text { text: "Wellness"; font-family: "Golos Text"; font-size: 15px; font-weight: 600; color: DesignTokens.text-primary; } Text { text: "Wellbeing tools are not active in this build. No timers, schedules, or recommendations are running."; font-family: "Golos Text"; font-size: 13px; color: DesignTokens.text-secondary; wrap: word-wrap; } }
+                        if root.search-query == "" && root.selected-page == "Attention": VerticalLayout { spacing: 7px; Text { text: "Attention"; font-family: "Golos Text"; font-size: 15px; font-weight: 600; color: DesignTokens.text-primary; } Text { text: "Attention features are not active in this build. Kadivox does not request camera access or analyze gaze."; font-family: "Golos Text"; font-size: 13px; color: DesignTokens.text-secondary; wrap: word-wrap; } }
+
+                        if root.search-query == "" && root.selected-page == "Feedback": VerticalLayout {
+                            spacing: 8px;
+                            Text { text: "How is Kadivox feeling?"; font-family: "Golos Text"; font-size: 15px; font-weight: 600; color: DesignTokens.text-primary; }
+                            Text { text: "Your feedback helps us shape the next version."; font-family: "Golos Text"; font-size: 12px; color: DesignTokens.text-secondary; }
+                            Rectangle { height: 5px; }
+                            Text { text: "Your rating"; font-family: "Golos Text"; font-size: 13px; font-weight: 500; color: DesignTokens.text-primary; }
+                            HorizontalLayout {
+                                spacing: 6px;
+                                for rating[index] in [1, 2, 3, 4, 5]: SegmentChoice {
+                                    label: "" + rating;
+                                    value: "" + rating;
+                                    selected: root.feedback-rating == rating;
+                                    width: 38px;
+                                    height: 36px;
+                                    accessible-label: "Rate Kadivox " + rating + " out of 5";
+                                    choose(value) => { root.feedback-rating = value == "1" ? 1 : value == "2" ? 2 : value == "3" ? 3 : value == "4" ? 4 : 5; }
+                                }
+                            }
+                            Text { text: "Category"; font-family: "Golos Text"; font-size: 13px; font-weight: 500; color: DesignTokens.text-primary; }
+                            HorizontalLayout {
+                                spacing: 5px;
+                                for category[index] in ["Bug", "Idea", "Design", "Something else"]: SegmentChoice {
+                                    label: category;
+                                    value: category == "Bug" ? "bug" : category == "Idea" ? "idea" : category == "Design" ? "design" : "other";
+                                    selected: root.feedback-category == (category == "Bug" ? "bug" : category == "Idea" ? "idea" : category == "Design" ? "design" : "other");
+                                    choose(value) => { root.feedback-category = value; }
+                                }
+                            }
+                            Text { text: "Message (optional)"; font-family: "Golos Text"; font-size: 13px; font-weight: 500; color: DesignTokens.text-primary; }
+                            KadivoxField {
+                                width: 100%;
+                                height: 44px;
+                                text <=> root.feedback-message;
+                                placeholder: "Tell us what happened...";
+                                label: "Optional feedback message";
+                            }
+                            Text { text: "Email (optional)"; font-family: "Golos Text"; font-size: 13px; font-weight: 500; color: DesignTokens.text-primary; }
+                            KadivoxField {
+                                width: 100%;
+                                height: 38px;
+                                text <=> root.feedback-email;
+                                placeholder: "you@example.com";
+                                label: "Optional email address";
+                            }
+                            HorizontalLayout {
+                                height: 40px;
+                                Text {
+                                    text: root.feedback-status != "" ? root.feedback-status : root.feedback-endpoint-configured ? "We'll send only these answers, your app version, and platform." : "Feedback is not connected in this build. Nothing will be sent.";
+                                    font-family: "Golos Text";
+                                    font-size: 11px;
+                                    color: DesignTokens.text-secondary;
+                                    wrap: word-wrap;
+                                    vertical-alignment: center;
+                                }
+                                Rectangle { horizontal-stretch: 1; }
+                                KadivoxAction {
+                                    label: "Send Feedback";
+                                    primary: true;
+                                    enabled: root.feedback-endpoint-configured && root.feedback-rating > 0 && !root.feedback-sending;
+                                    clicked => { root.send-feedback(root.feedback-rating, root.feedback-category, root.feedback-message, root.feedback-email); }
+                                }
+                            }
+                        }
+
+                        if root.search-query == "" && (root.selected-page == "Privacy" || root.selected-page == "PrivacySecurity"): VerticalLayout {
+                            spacing: 9px;
+                            Text { text: "Local-first"; font-family: "Golos Text"; font-size: 11px; font-weight: 600; color: DesignTokens.text-primary; }
+                            Text { text: "Kadivox does not require an account. Preferences are stored in your local settings file."; font-family: "Golos Text"; font-size: 13px; color: DesignTokens.text-secondary; wrap: word-wrap; }
+                            Rectangle { width: 100%; height: 1px; background: DesignTokens.border; }
+                            Text { text: "Data & telemetry"; font-family: "Golos Text"; font-size: 11px; font-weight: 600; color: DesignTokens.text-primary; }
+                            Text { text: "No agent integrations are active. When they are, agent information remains local by default. Desktop analytics and telemetry are not active."; font-family: "Golos Text"; font-size: 13px; color: DesignTokens.text-secondary; wrap: word-wrap; }
+                            Rectangle { width: 100%; height: 1px; background: DesignTokens.border; }
+                            Text { text: "Sensitive capabilities"; font-family: "Golos Text"; font-size: 11px; font-weight: 600; color: DesignTokens.text-primary; }
+                            Text { text: "No sensitive permissions are requested in this build. Any future camera feature will require explicit permission and favor local processing where feasible."; font-family: "Golos Text"; font-size: 13px; color: DesignTokens.text-secondary; wrap: word-wrap; }
+                        }
+
+                        if root.search-query == "" && root.selected-page == "About": VerticalLayout {
+                            spacing: 9px;
+                            Image { source: @image-url("../assets/branding/logo-mark.svg"); width: 34px; height: 34px; colorize: DesignTokens.text-primary; }
+                            Text { text: "Kadivox"; font-family: "Golos Text"; font-size: 18px; font-weight: 600; color: DesignTokens.text-primary; }
+                            Text { text: "Version 0.1.0"; font-family: "Golos Text"; font-size: 10px; color: DesignTokens.text-secondary; }
+                            Text { text: root.platform-label + " · " + root.build-channel; font-family: "Golos Text"; font-size: 10px; color: DesignTokens.text-secondary; }
+                            Text { text: "Proprietary software · © 2026 Kadivox"; font-family: "Golos Text"; font-size: 12px; color: DesignTokens.text-tertiary; }
+                            Text { text: "No updater is connected in this build."; font-family: "Golos Text"; font-size: 12px; color: DesignTokens.text-tertiary; wrap: word-wrap; }
+                            KadivoxAction { label: "Send Feedback"; clicked => { root.navigate-to("Feedback"); } }
                         }
                     }
-                    CheckBox { text: "Reduce motion"; checked <=> root.reduce-motion; toggled => { root.set-reduce-motion(root.reduce-motion); } }
-                }
-
-                if root.selected-section == "Desktop Presence": VerticalLayout {
-                    spacing: 16px;
-                    Text { text: "Desktop Presence"; font-family: "Golos Text"; font-size: 13px; font-weight: 600; color: DesignTokens.text-primary; }
-                    Text { text: "Choose when the small capsule may appear. Presence is separate from application launch and session state."; font-family: "Golos Text"; font-size: 11px; color: DesignTokens.text-secondary; wrap: word-wrap; }
-                    for mode[index] in ["automatic", "minimal", "hidden"]: Button {
-                        text: mode == "automatic" ? "Automatic" : mode == "minimal" ? "Minimal" : "Hidden";
-                        checked: root.presence-mode == mode;
-                        checkable: true;
-                        horizontal-stretch: 1;
-                        clicked => { root.presence-mode = mode; root.set-presence(mode); }
-                    }
-                    Text { text: root.presence-mode == "automatic" ? "Active session only; idle and paused signals stay tucked away." : root.presence-mode == "minimal" ? "A compact capsule remains visible during Active and Paused sessions." : "The capsule stays hidden unless you explicitly open it."; font-family: "Golos Text"; font-size: 10px; color: DesignTokens.text-tertiary; wrap: word-wrap; }
-                    Button { text: root.capsule-explicitly-open ? "Close capsule preview" : "Open capsule preview"; clicked => { root.set-capsule-open(!root.capsule-explicitly-open); } }
-                    Text { text: "Display target: Primary display. Automatic gaze or display switching is not implemented."; font-family: "Golos Text"; font-size: 10px; color: DesignTokens.text-tertiary; wrap: word-wrap; }
-                }
-
-                if root.selected-section != "General" && root.selected-section != "Appearance" && root.selected-section != "Desktop Presence": VerticalLayout {
-                    spacing: 14px;
-                    Text { text: root.section-description(root.selected-section); font-family: "Golos Text"; font-size: 12px; color: DesignTokens.text-secondary; wrap: word-wrap; }
-                    Rectangle { height: 10px; }
-                    Text { text: "PLANNED · NOT CONFIGURABLE YET"; font-family: "Golos Text"; font-size: 9px; font-weight: 600; color: DesignTokens.text-tertiary; }
-                }
-                Rectangle { vertical-stretch: 1; }
-                Rectangle { width: 100%; height: 1px; background: DesignTokens.border; }
-                HorizontalLayout {
-                    height: 36px;
-                    Text { text: "Kadivox · local-first by direction"; font-family: "Golos Text"; font-size: 9px; color: DesignTokens.text-tertiary; vertical-alignment: center; }
-                    Rectangle { horizontal-stretch: 1; }
-                    Text { text: "Session " + root.state-label(root.app-state); font-family: "Golos Text"; font-size: 9px; color: DesignTokens.text-tertiary; vertical-alignment: center; }
                 }
             }
         }

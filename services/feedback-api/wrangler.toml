@@ -1,0 +1,32 @@
+name = "kadivox-feedback-api"
+main = "src/index.ts"
+compatibility_date = "2026-09-01"
+workers_dev = false
+preview_urls = false
+
+[vars]
+ENVIRONMENT = "development"
+ALLOWED_ORIGINS = "http://localhost:5173,http://127.0.0.1:5173"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "kadivox-feedback-local"
+database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "migrations"
+
+[triggers]
+crons = ["17 * * * *"]
+
+[env.production]
+workers_dev = false
+preview_urls = false
+
+[env.production.vars]
+ENVIRONMENT = "production"
+ALLOWED_ORIGINS = ""
+
+[[env.production.d1_databases]]
+binding = "DB"
+database_name = "kadivox-feedback"
+database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "migrations"
