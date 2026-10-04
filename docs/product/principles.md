@@ -7,3 +7,5 @@
 - **User agency:** Camera, cursor automation, and active monitoring must not turn on silently.
 - **Honest status:** Planned capabilities are labeled as plans until implemented and verified.
 - **Commercial clarity:** The project is intended to be proprietary; a complete license must precede distribution.
+- **Quiet motion:** Animation communicates state, stays restrained, and yields to reduced-motion preferences. See the [motion system](motion.md).
+- **Typographic identity:** Golos Text is the shared interface typeface; bundled font files retain their upstream license and attribution.

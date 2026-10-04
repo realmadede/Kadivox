@@ -1,3 +1,5 @@
 # UI Architecture
 
-The initial desktop UI is a single Slint window compiled from `ui/src/main.slint`. It displays Kadivox branding and a foundation-running status. It does not call shell commands, inspect processes, access the camera or cursor, or invoke privileged APIs. Future screens and components are not implemented.
+The initial desktop UI is a single Slint window compiled from `ui/src/main.slint`, with a shared semantic palette and motion tokens under `ui/src/themes/`. It demonstrates Light, Dark, and System appearance selection plus Off, Ready, Active, and Paused prototype states. These state transitions change presentation only; there is no monitoring session or capsule overlay. System appearance is initialized from Slint's native widget palette and can be reselected during the session; continuously following later OS appearance changes remains future work.
+
+The shell's custom text uses Golos Text by family name, and the licensed variable font is bundled in `ui/assets/fonts/`. Standard Slint controls inherit the selected Slint widget style's typeface; font registration for those controls remains to be verified across supported platforms. A Reduce motion control collapses token-driven transitions. The UI does not call shell commands, inspect processes, access the camera or cursor, or invoke privileged APIs.
