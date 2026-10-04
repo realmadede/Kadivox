@@ -1,0 +1,12 @@
+[package]
+name = "kadivox-cli"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+kadivox-core.workspace = true
+
+[lints]
+workspace = true

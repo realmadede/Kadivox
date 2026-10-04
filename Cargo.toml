@@ -1,0 +1,34 @@
+[workspace]
+resolver = "3"
+members = [
+    "apps/desktop",
+    "apps/cli",
+    "crates/core",
+    "crates/broker",
+    "crates/ipc",
+    "crates/policy",
+    "crates/storage",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+license = "LicenseRef-Proprietary"
+
+[workspace.dependencies]
+kadivox-core = { path = "crates/core" }
+slint = { version = "1.13", default-features = false, features = [
+    "accessibility",
+    "backend-winit",
+    "compat-1-2",
+    "renderer-software",
+    "std",
+] }
+slint-build = "1.13"
+
+[workspace.lints.rust]
+unsafe_code = "deny"
+
+[workspace.lints.clippy]
+all = "warn"

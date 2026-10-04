@@ -1,0 +1,48 @@
+export component MainWindow inherits Window {
+    title: "Kadivox";
+    preferred-width: 520px;
+    preferred-height: 320px;
+    background: #f3f4ef;
+
+    in-out property <string> status-text: "Foundation shell is running";
+
+    Rectangle {
+        width: 100%;
+        height: 100%;
+        background: #f3f4ef;
+
+        Text {
+            x: 40px;
+            y: 74px;
+            text: "KADIVOX";
+            font-size: 14px;
+            font-weight: 700;
+            color: #325b48;
+        }
+
+        Text {
+            x: 40px;
+            y: 112px;
+            text: "A quieter layer for your desktop.";
+            font-size: 27px;
+            font-weight: 600;
+            color: #1c2923;
+        }
+
+        Text {
+            x: 40px;
+            y: 168px;
+            text: root.status-text;
+            font-size: 15px;
+            color: #52645a;
+        }
+
+        Rectangle {
+            x: 40px;
+            y: 220px;
+            width: 36px;
+            height: 3px;
+            background: #d17b55;
+        }
+    }
+}

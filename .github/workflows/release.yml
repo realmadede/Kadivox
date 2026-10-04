@@ -1,0 +1,13 @@
+name: Release placeholder
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  placeholder:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "Release packaging, signing, and publication are intentionally not configured."

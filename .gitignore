@@ -1,0 +1,31 @@
+# Rust
+/target/
+**/target/
+
+# Node
+node_modules/
+web/landing/dist/
+web/landing/.wrangler/
+
+# IDE and OS files
+.idea/
+.vscode/
+*.swp
+.DS_Store
+Thumbs.db
+
+# Local environment and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Generated packages and local artifacts
+*.deb
+*.AppImage
+*.msi
+*.msix
+*.dmg
+/releases/checksums/*
+!/releases/checksums/README.md
