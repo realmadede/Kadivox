@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <title>Kadivox application icon</title>
+  <rect x="4" y="4" width="120" height="120" rx="34" fill="#26352b" />
+  <g stroke="#F0F2ED" stroke-width="11" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M43 31v66" />
+    <path d="M47 62 86 32" />
+    <path d="m47 64 39 32" />
+  </g>
+</svg>

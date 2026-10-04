@@ -10,7 +10,7 @@ const isDownloadPage = window.location.pathname.replace(/\/+$/, "") === "/downlo
 
 const header = `
   <header class="site-header">
-    <a class="wordmark" href="/" aria-label="Kadivox home">kadivox<span class="wordmark-dot">.</span></a>
+    <a class="wordmark" href="/" aria-label="Kadivox home"><img src="/branding/logo-mark.svg" alt="" /><span>Kadivox</span></a>
     <nav class="site-nav" aria-label="Main navigation">
       <a href="/#approach">Approach</a>
       <a href="/#platforms">Platforms</a>
@@ -21,7 +21,7 @@ const header = `
 
 const footer = `
   <footer class="site-footer">
-    <a class="wordmark footer-wordmark" href="/">kadivox<span class="wordmark-dot">.</span></a>
+    <a class="wordmark footer-wordmark" href="/" aria-label="Kadivox home"><img src="/branding/logo-mark.svg" alt="" /><span>Kadivox</span></a>
     <span>Local-first by direction. Early development.</span>
     <span class="footer-privacy">Privacy is part of the architecture.</span>
   </footer>
@@ -39,7 +39,7 @@ if (isDownloadPage) {
       <section class="download-grid" aria-label="Planned platform downloads">
         <article class="download-card">
           <span class="card-index">01 / LINUX</span>
-          <div class="platform-glyph linux-glyph" aria-hidden="true"><span></span><span></span><span></span></div>
+          <img class="download-app-mark" src="/branding/app-icon.svg" alt="" />
           <h2>Linux</h2>
           <p class="platform-detail">GNOME + Wayland</p>
           <p class="platform-status">Initial target · Integration not started</p>
@@ -48,7 +48,7 @@ if (isDownloadPage) {
         </article>
         <article class="download-card">
           <span class="card-index">02 / WINDOWS</span>
-          <div class="platform-glyph windows-glyph" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
+          <img class="download-app-mark" src="/branding/app-icon.svg" alt="" />
           <h2>Windows</h2>
           <p class="platform-detail">Windows desktop</p>
           <p class="platform-status">Initial target · Integration not started</p>
@@ -57,7 +57,7 @@ if (isDownloadPage) {
         </article>
         <article class="download-card">
           <span class="card-index">03 / MACOS</span>
-          <div class="platform-glyph mac-glyph" aria-hidden="true"><span></span></div>
+          <img class="download-app-mark" src="/branding/app-icon.svg" alt="" />
           <h2>macOS</h2>
           <p class="platform-detail">Apple Silicon · Intel</p>
           <p class="platform-status">Initial target · Integration not started</p>
@@ -100,6 +100,7 @@ if (isDownloadPage) {
             </div>
           </div>
           <div class="capsule-demo" id="capsule-demo" data-state="working" aria-live="polite">
+            <img class="capsule-mark" src="/branding/logo-mark.svg" alt="" />
             <span class="capsule-signal"><i></i></span>
             <span class="capsule-wordmark">kadivox</span>
             <span class="capsule-divider"></span>

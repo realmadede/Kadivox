@@ -10,4 +10,8 @@ Motion communicates state and hierarchy; it is not ambient decoration. Keep tran
 | normal | 240 ms | state and capsule geometry changes |
 | slow | 380 ms | initial entrance or major section transition |
 
-Easing categories: `standard` for routine property changes, `emphasized` for a deliberate state change, `enter` and `exit` for visibility, and `spring` only for restrained physical feedback. Keep spring overshoot low. The current desktop prototype centralizes duration tokens; the website uses matching CSS custom properties and disables non-essential motion under `prefers-reduced-motion: reduce`.
+Easing categories: `standard` for routine property changes, `emphasized` for a deliberate state change, `enter` and `exit` for visibility, and `spring` only for restrained physical feedback. Keep spring overshoot low.
+
+Capsule urgency uses five levels: 0 Silent, 1 subtle state change, 2 compact expansion, 3 persistent attention state, and 4 critical error. In the current prototype, waiting and error remain visible with restrained amber/red accents; success is a short-height confirmation state. Nothing flashes or runs a continuous animation loop. Settings suppresses the capsule while it is open.
+
+The desktop prototype centralizes duration tokens and collapses them to 1 ms under its Reduce motion control. The website uses matching CSS custom properties and disables non-essential motion under `prefers-reduced-motion: reduce`.

@@ -1,3 +1,3 @@
 # Windows Integration
 
-Placeholder for future Windows-specific implementation. No Windows platform APIs or behavior are implemented.
+Placeholder for future Windows-specific implementation. No Windows work-area, taskbar, display-scale, activation, or safe-position provider is implemented.

@@ -2,391 +2,387 @@ import { DesignTokens } from "themes/design-tokens.slint";
 import { Button, CheckBox, Palette } from "std-widgets.slint";
 
 export component MainWindow inherits Window {
-    title: "Kadivox";
-    preferred-width: 760px;
-    preferred-height: 620px;
-    min-width: 640px;
-    min-height: 540px;
-    background: DesignTokens.background;
+    title: "Kadivox Capsule";
+    icon: @image-url("../assets/branding/app-icon.svg");
+    no-frame: true;
+    always-on-top: true;
+    preferred-width: root.settings-open ? 156px : root.expanded ? 316px : root.capsule-state == "idle" ? 112px : root.capsule-state == "working" ? 166px : root.capsule-state == "waiting" ? 204px : root.capsule-state == "success" ? 184px : root.capsule-state == "error" ? 202px : root.capsule-state == "paused" ? 146px : 220px;
+    preferred-height: root.settings-open ? 48px : root.expanded ? 164px : root.capsule-state == "wellness" ? 58px : 48px;
+    min-width: 104px;
+    min-height: 44px;
+    background: #00000000;
+    animate preferred-width { duration: DesignTokens.motion-normal; easing: ease-in-out; }
+    animate preferred-height { duration: DesignTokens.motion-normal; easing: ease-in-out; }
 
     in-out property <string> app-state: "ready";
+    in-out property <string> capsule-state: "idle";
+    in-out property <string> presence-mode: "automatic";
     in-out property <string> theme-mode: "system";
-    in-out property <ColorScheme> system-scheme: ColorScheme.unknown;
+    in-out property <bool> system-dark: false;
     in-out property <bool> reduce-motion: false;
+    in-out property <bool> settings-open: false;
+    in-out property <bool> expanded: false;
+    in-out property <bool> explicitly-open: false;
 
     callback set-state(string);
-    callback set-theme(string);
+    callback set-capsule-state(string);
+    callback open-settings();
+    callback toggle-expanded();
+    callback dismiss();
+
+    function state-label(state: string) -> string {
+        if (state == "working") { return "Working"; }
+        if (state == "waiting") { return "Waiting for you"; }
+        if (state == "success") { return "Complete"; }
+        if (state == "error") { return "Needs attention"; }
+        if (state == "paused") { return "Paused"; }
+        if (state == "wellness") { return "A gentle pause"; }
+        return "Kadivox";
+    }
+
+    function state-color(state: string) -> color {
+        if (state == "waiting") { return DesignTokens.warning; }
+        if (state == "error") { return DesignTokens.danger; }
+        if (state == "success" || state == "working") { return DesignTokens.success; }
+        return DesignTokens.text-tertiary;
+    }
 
     changed theme-mode => {
-        Palette.color-scheme = root.theme-mode == "system" ? root.system-scheme : root.theme-mode == "dark" ? ColorScheme.dark : ColorScheme.light;
-        DesignTokens.dark = root.effective-dark(root.theme-mode);
+        Palette.color-scheme = root.theme-mode == "system" ? (root.system-dark ? ColorScheme.dark : ColorScheme.light) : root.theme-mode == "dark" ? ColorScheme.dark : ColorScheme.light;
+        DesignTokens.dark = root.theme-mode == "dark" || (root.theme-mode == "system" && root.system-dark);
     }
-    changed system-scheme => {
-        if (root.theme-mode == "system") {
-            Palette.color-scheme = root.system-scheme;
-        }
-        DesignTokens.dark = root.effective-dark(root.theme-mode);
+    changed system-dark => {
+        if (root.theme-mode == "system") { Palette.color-scheme = root.system-dark ? ColorScheme.dark : ColorScheme.light; }
+        DesignTokens.dark = root.theme-mode == "dark" || (root.theme-mode == "system" && root.system-dark);
     }
-    changed reduce-motion => {
-        DesignTokens.reduce-motion = root.reduce-motion;
-    }
-
-    function display-state(state: string) -> string {
-        if (state == "off") { return "Off"; }
-        if (state == "active") { return "Active"; }
-        if (state == "paused") { return "Paused"; }
-        return "Ready";
-    }
-
-    function effective-dark(mode: string) -> bool {
-        if (mode == "dark") { return true; }
-        if (mode == "light") { return false; }
-        return root.system-scheme == ColorScheme.dark;
-    }
-
+    changed reduce-motion => { DesignTokens.reduce-motion = root.reduce-motion; }
     init => {
-        root.system-scheme = Palette.color-scheme;
-        if (root.system-scheme == ColorScheme.unknown) {
-            root.system-scheme = ColorScheme.light;
-        }
-        DesignTokens.dark = root.effective-dark(root.theme-mode);
+        root.system-dark = Palette.color-scheme == ColorScheme.dark;
+        DesignTokens.dark = root.system-dark;
         DesignTokens.reduce-motion = root.reduce-motion;
-        Palette.color-scheme = root.system-scheme;
+        Palette.color-scheme = root.system-dark ? ColorScheme.dark : ColorScheme.light;
     }
 
     Rectangle {
         width: 100%;
         height: 100%;
-        background: DesignTokens.background;
-        animate background { duration: DesignTokens.motion-normal; }
+        background: #00000000;
 
-        VerticalLayout {
-            padding-left: 48px;
-            padding-right: 48px;
-            padding-top: 32px;
-            padding-bottom: 28px;
-            spacing: 0px;
+        Rectangle {
+            x: 0;
+            y: 0;
+            width: 100%;
+            height: 100%;
+            border-radius: root.expanded ? 24px : 22px;
+            background: DesignTokens.surface-elevated;
+            border-width: 1px;
+            border-color: root.capsule-state == "error" ? DesignTokens.danger : root.capsule-state == "waiting" ? DesignTokens.warning : DesignTokens.border;
+            opacity: root.app-state == "paused" || root.settings-open ? 0.86 : 1;
+            animate width { duration: DesignTokens.motion-normal; easing: ease-in-out; }
+            animate height { duration: DesignTokens.motion-normal; easing: ease-in-out; }
+            animate opacity { duration: DesignTokens.motion-fast; }
+            animate border-radius { duration: DesignTokens.motion-normal; }
+            animate border-color { duration: DesignTokens.motion-normal; }
 
-            HorizontalLayout {
-                height: 40px;
-                spacing: 12px;
-                Text {
-                    text: "kadivox";
-                    font-family: "Golos Text";
-                    font-size: 19px;
-                    font-weight: 700;
-                    color: DesignTokens.text-primary;
+            if root.settings-open: HorizontalLayout {
+                padding-left: 15px;
+                padding-right: 13px;
+                spacing: 10px;
+                Image {
+                    source: @image-url("../assets/branding/logo-mark.svg");
+                    width: 20px;
+                    height: 20px;
+                    colorize: DesignTokens.text-primary;
                 }
-                Rectangle { width: 5px; height: 5px; border-radius: 3px; background: DesignTokens.accent; }
-                Rectangle { horizontal-stretch: 1; }
                 Text {
-                    text: "DESKTOP FOUNDATION";
+                    text: "Settings";
                     font-family: "Golos Text";
-                    font-size: 10px;
+                    font-size: 12px;
                     font-weight: 500;
-                    color: DesignTokens.text-tertiary;
+                    color: DesignTokens.text-secondary;
+                    vertical-alignment: center;
                 }
             }
 
-            Rectangle { height: 1px; width: 100%; background: DesignTokens.border; }
-            Rectangle { height: 34px; }
+            if !root.settings-open: VerticalLayout {
+                spacing: 0px;
+                HorizontalLayout {
+                    height: root.expanded ? 52px : 46px;
+                    padding-left: 15px;
+                    padding-right: 13px;
+                    spacing: 10px;
+                    TouchArea {
+                        accessible-role: button;
+                        accessible-label: "Kadivox capsule. Open quick status";
+                        clicked => { root.toggle-expanded(); }
+                        HorizontalLayout {
+                            spacing: 10px;
+                            Image {
+                                source: @image-url("../assets/branding/logo-mark.svg");
+                                width: 20px;
+                                height: 20px;
+                                colorize: DesignTokens.text-primary;
+                                vertical-alignment: center;
+                            }
+                            if root.capsule-state != "idle": Rectangle {
+                                width: 7px;
+                                height: 7px;
+                                border-radius: 4px;
+                                background: root.state-color(root.capsule-state);
+                                y: (parent.height - self.height) / 2;
+                            }
+                            if root.capsule-state == "idle": Rectangle { horizontal-stretch: 1; }
+                            if root.capsule-state != "idle": Text {
+                                text: root.state-label(root.capsule-state);
+                                font-family: "Golos Text";
+                                font-size: 11px;
+                                font-weight: 500;
+                                color: DesignTokens.text-primary;
+                                vertical-alignment: center;
+                                overflow: elide;
+                                animate opacity { duration: DesignTokens.motion-fast; }
+                            }
+                        }
+                    }
+                    Rectangle { horizontal-stretch: 1; }
+                    if root.expanded: Button {
+                        text: "Settings";
+                        clicked => { root.open-settings(); }
+                    }
+                    if !root.expanded: TouchArea {
+                        width: 24px;
+                        height: 32px;
+                        accessible-role: button;
+                        accessible-label: "Open Kadivox settings";
+                        clicked => { root.open-settings(); }
+                        Text {
+                            text: "···";
+                            font-family: "Golos Text";
+                            font-size: 17px;
+                            color: DesignTokens.text-tertiary;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                            width: 100%; height: 100%;
+                        }
+                    }
+                }
 
-            HorizontalLayout {
-                spacing: 32px;
-                VerticalLayout {
-                    vertical-stretch: 1;
-                    spacing: 0px;
-
+                if root.expanded: Rectangle {
+                    width: 100%; height: 1px; background: DesignTokens.border;
+                }
+                if root.expanded: VerticalLayout {
+                    padding-left: 16px;
+                    padding-right: 16px;
+                    padding-top: 10px;
+                    padding-bottom: 12px;
+                    spacing: 8px;
                     Text {
-                        text: "QUIET INTELLIGENCE";
+                        text: root.app-state == "active" ? root.state-label(root.capsule-state) : "No active Kadivox session";
+                        font-family: "Golos Text";
+                        font-size: 12px;
+                        font-weight: 500;
+                        color: DesignTokens.text-primary;
+                    }
+                    Text {
+                        text: root.presence-mode == "hidden" ? "Presence is hidden unless opened." : root.app-state == "paused" ? "Session paused. Nothing is being monitored." : root.app-state == "active" ? "Prototype state only. No agent is connected." : "Start a session from Settings when you are ready.";
                         font-family: "Golos Text";
                         font-size: 10px;
-                        font-weight: 600;
-                        color: DesignTokens.accent;
-                    }
-                    Rectangle { height: 16px; }
-                    Text {
-                        text: "A quieter layer\nfor your workday.";
-                        font-family: "Golos Text";
-                        font-size: 34px;
-                        font-weight: 700;
-                        color: DesignTokens.text-primary;
-                        wrap: word-wrap;
-                    }
-                    Rectangle { height: 12px; }
-                    Text {
-                        text: "Kadivox is being built to bring desktop work into better focus, with your activity kept on your device.";
-                        font-family: "Golos Text";
-                        font-size: 14px;
                         color: DesignTokens.text-secondary;
                         wrap: word-wrap;
                     }
-                    Rectangle { height: 24px; }
-
-                    Rectangle {
-                        width: 100%;
-                        height: 94px;
-                        background: DesignTokens.surface;
-                        border-width: 1px;
-                        border-color: DesignTokens.border;
-                        border-radius: 18px;
-                        animate background { duration: DesignTokens.motion-normal; }
-                        animate border-color { duration: DesignTokens.motion-normal; }
-                        HorizontalLayout {
-                            padding-left: 18px;
-                            padding-right: 18px;
-                            spacing: 14px;
-                            Rectangle {
-                                width: 34px;
-                                height: 34px;
-                                border-radius: 12px;
-                                background: DesignTokens.accent-subtle;
-                                Text {
-                                    text: root.app-state == "active" ? "•" : root.app-state == "paused" ? "Ⅱ" : root.app-state == "off" ? "○" : "—";
-                                    color: DesignTokens.accent;
-                                    font-family: "Golos Text";
-                                    font-size: 17px;
-                                    font-weight: 600;
-                                    horizontal-alignment: center;
-                                    vertical-alignment: center;
-                                    width: 100%; height: 100%;
-                                }
-                            }
-                            VerticalLayout {
-                                alignment: center;
-                                spacing: 4px;
-                                Text {
-                                    text: "Session state";
-                                    font-family: "Golos Text";
-                                    font-size: 11px;
-                                    color: DesignTokens.text-tertiary;
-                                }
-                                Text {
-                                    text: root.display-state(root.app-state);
-                                    font-family: "Golos Text";
-                                    font-size: 16px;
-                                    font-weight: 600;
-                                    color: DesignTokens.text-primary;
-                                    animate opacity { duration: DesignTokens.motion-fast; }
-                                }
-                            }
-                            Rectangle { horizontal-stretch: 1; }
-                            Rectangle {
-                                width: 92px;
-                                height: 32px;
-                                border-radius: 16px;
-                                background: DesignTokens.surface-subtle;
-                                HorizontalLayout {
-                                    padding-left: 10px;
-                                    spacing: 8px;
-                                    Rectangle {
-                                        width: 7px;
-                                        height: 7px;
-                                        border-radius: 4px;
-                                        background: root.app-state == "active" ? DesignTokens.success : DesignTokens.text-tertiary;
-                                        animate background { duration: DesignTokens.motion-normal; }
-                                        if root.app-state == "active": Rectangle {
-                                            width: 13px; height: 13px; x: -3px; y: -3px;
-                                            border-radius: 7px;
-                                            border-width: 1px;
-                                            border-color: DesignTokens.success;
-                                            opacity: 0.35;
-                                        }
-                                    }
-                                    Text {
-                                        text: root.app-state == "active" ? "Present" : "Prototype";
-                                        font-family: "Golos Text";
-                                        font-size: 10px;
-                                        color: DesignTokens.text-secondary;
-                                        vertical-alignment: center;
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    Rectangle { height: 20px; }
                     HorizontalLayout {
-                        height: 48px;
-                        spacing: 12px;
-                        if root.app-state == "ready": Button {
-                            text: "Start session";
-                            clicked => { root.set-state("active"); }
-                            enabled: true;
-                            horizontal-stretch: 1;
-                        }
-                        if root.app-state == "active": Button {
-                            text: "Pause session";
-                            clicked => { root.set-state("paused"); }
-                            horizontal-stretch: 1;
-                        }
-                        if root.app-state == "paused": Button {
-                            text: "Resume session";
-                            clicked => { root.set-state("active"); }
-                            horizontal-stretch: 1;
-                        }
-                        if root.app-state == "off": Button {
-                            text: "Turn on Kadivox";
-                            clicked => { root.set-state("ready"); }
+                        spacing: 8px;
+                        Button {
+                            text: "Settings";
+                            clicked => { root.open-settings(); }
                             horizontal-stretch: 1;
                         }
                         Button {
-                            text: "End session";
-                            clicked => { root.set-state("ready"); }
-                            enabled: root.app-state == "active" || root.app-state == "paused";
+                            text: "Close";
+                            clicked => { root.dismiss(); }
                         }
-                        Button {
-                            text: "Turn off";
-                            clicked => { root.set-state("off"); }
-                            enabled: root.app-state != "off";
-                        }
-                    }
-
-                    Rectangle { vertical-stretch: 1; }
-
-                    HorizontalLayout {
-                        height: 36px;
-                        spacing: 12px;
-                        Text {
-                            text: "Appearance";
-                            font-family: "Golos Text";
-                            font-size: 12px;
-                            font-weight: 500;
-                            color: DesignTokens.text-secondary;
-                            vertical-alignment: center;
-                        }
-                        Rectangle { horizontal-stretch: 1; }
-                        for mode[index] in ["system", "light", "dark"]: Button {
-                            width: 76px;
-                            height: 32px;
-                            text: mode == "system" ? "System" : mode == "light" ? "Light" : "Dark";
-                            checkable: true;
-                            checked: root.theme-mode == mode;
-                            clicked => {
-                                root.theme-mode = mode;
-                                root.set-theme(mode);
-                            }
-                        }
-                    }
-                    Rectangle { height: 6px; }
-                    CheckBox {
-                        text: "Reduce motion";
-                        checked <=> root.reduce-motion;
-                    }
-                }
-
-                Rectangle {
-                    width: 1px;
-                    height: 100%;
-                    background: DesignTokens.border;
-                }
-
-                VerticalLayout {
-                    width: 220px;
-                    spacing: 0px;
-                    Text {
-                        text: "CAPSULE PREVIEW";
-                        font-family: "Golos Text";
-                        font-size: 10px;
-                        font-weight: 600;
-                        color: DesignTokens.text-tertiary;
-                    }
-                    Rectangle { height: 14px; }
-                    Rectangle {
-                        width: 100%; height: 196px;
-                        background: DesignTokens.surface-subtle;
-                        border-width: 1px; border-color: DesignTokens.border; border-radius: 18px;
-                        Rectangle {
-                            x: 16px; y: 22px; width: 188px; height: 142px;
-                            background: DesignTokens.surface-elevated;
-                            border-width: 1px; border-color: DesignTokens.border; border-radius: 13px;
-                            Rectangle {
-                                x: 14px; y: 16px; width: 160px; height: 8px;
-                                border-radius: 4px; background: DesignTokens.surface-subtle;
-                            }
-                            Rectangle {
-                                x: 14px; y: 35px; width: 92px; height: 6px;
-                                border-radius: 3px; background: DesignTokens.border;
-                            }
-                            Rectangle {
-                                x: 14px; y: 50px; width: 144px; height: 6px;
-                                border-radius: 3px; background: DesignTokens.border;
-                            }
-                            Rectangle {
-                                x: 14px; y: 65px; width: 126px; height: 6px;
-                                border-radius: 3px; background: DesignTokens.border;
-                            }
-                            Rectangle {
-                                x: 14px; y: 80px; width: 72px; height: 6px;
-                                border-radius: 3px; background: DesignTokens.border;
-                            }
-                        }
-                        Rectangle {
-                            x: root.app-state == "ready" || root.app-state == "off" ? 73px : 34px;
-                            y: root.app-state == "ready" || root.app-state == "off" ? 151px : 132px;
-                            width: root.app-state == "ready" || root.app-state == "off" ? 74px : 152px;
-                            height: root.app-state == "paused" ? 48px : root.app-state == "ready" || root.app-state == "off" ? 10px : 32px;
-                            border-radius: 17px;
-                            background: DesignTokens.text-primary;
-                            animate x { duration: DesignTokens.motion-normal; easing: ease-in-out; }
-                            animate y { duration: DesignTokens.motion-normal; easing: ease-in-out; }
-                            animate width { duration: DesignTokens.motion-normal; easing: ease-in-out; }
-                            animate height { duration: DesignTokens.motion-normal; easing: ease-in-out; }
-                            animate background { duration: DesignTokens.motion-normal; }
-                            if root.app-state != "ready" && root.app-state != "off": HorizontalLayout {
-                                padding-left: 12px; padding-right: 12px; spacing: 8px;
-                                Rectangle {
-                                    width: 6px; height: 6px; border-radius: 3px;
-                                    background: root.app-state == "active" ? DesignTokens.success : DesignTokens.warning;
-                                }
-                                Text {
-                                    text: root.app-state == "active" ? "Working" : "Paused";
-                                    font-family: "Golos Text"; font-size: 10px; font-weight: 500;
-                                    color: DesignTokens.background; vertical-alignment: center;
-                                    opacity: 1;
-                                    animate opacity { duration: DesignTokens.motion-fast; }
-                                }
-                            }
-                        }
-                    }
-                    Rectangle { height: 14px; }
-                    Text {
-                        text: "A concept preview, not an active overlay.";
-                        font-family: "Golos Text";
-                        font-size: 10px;
-                        color: DesignTokens.text-tertiary;
-                        wrap: word-wrap;
-                    }
-                    Rectangle { vertical-stretch: 1; }
-                    Text {
-                        text: "No monitoring is active in this prototype.";
-                        font-family: "Golos Text";
-                        font-size: 10px;
-                        color: DesignTokens.text-tertiary;
-                        wrap: word-wrap;
                     }
                 }
             }
+        }
+    }
+}
 
-            Rectangle { height: 22px; }
-            Rectangle { height: 1px; width: 100%; background: DesignTokens.border; }
-            HorizontalLayout {
-                height: 42px;
-                Text {
-                    text: "LOCAL-FIRST BY DESIGN";
-                    font-family: "Golos Text";
-                    font-size: 9px;
-                    font-weight: 500;
-                    color: DesignTokens.text-tertiary;
-                    vertical-alignment: center;
+export component SettingsWindow inherits Window {
+    title: "Kadivox Settings";
+    icon: @image-url("../assets/branding/app-icon.svg");
+    preferred-width: 900px;
+    preferred-height: 650px;
+    min-width: 740px;
+    min-height: 560px;
+    background: DesignTokens.background;
+
+    in-out property <string> selected-section: "General";
+    in-out property <string> app-state: "ready";
+    in-out property <string> capsule-state: "idle";
+    in-out property <string> presence-mode: "automatic";
+    in-out property <string> theme-mode: "system";
+    in-out property <bool> system-dark: false;
+    in-out property <bool> reduce-motion: false;
+    in-out property <bool> capsule-explicitly-open: false;
+
+    callback set-state(string);
+    callback set-capsule-state(string);
+    callback set-presence(string);
+    callback set-theme(string);
+    callback set-reduce-motion(bool);
+    callback set-capsule-open(bool);
+    callback close-settings();
+
+    function state-label(state: string) -> string {
+        if (state == "off") { return "Off"; }
+        if (state == "active") { return "Active"; }
+        if (state == "paused") { return "Paused"; }
+        return "Ready";
+    }
+    function section-description(section: string) -> string {
+        if (section == "Notifications") { return "Notification preferences will be designed with clear urgency levels and quiet defaults. No notifications are connected yet."; }
+        if (section == "Agents") { return "Agent adapters are planned. No agents are detected, monitored, or connected by this prototype."; }
+        if (section == "Wellness") { return "Wellbeing concepts are planned. No sensing, scheduling, or recommendations are active."; }
+        if (section == "Attention") { return "Attention tools are planned. No attention signals are captured or inferred."; }
+        if (section == "Privacy") { return "Kadivox is intended to process locally by default. This foundation stores no product activity."; }
+        if (section == "Permissions") { return "No sensitive permissions are requested by this shell. Future capabilities should request narrow, explicit access."; }
+        if (section == "About") { return "Kadivox is proprietary software in active development. This is a visual foundation, not a release build."; }
+        return "Configure the Kadivox desktop shell. Product monitoring remains off until you explicitly start a prototype session.";
+    }
+
+    changed theme-mode => {
+        Palette.color-scheme = root.theme-mode == "system" ? (root.system-dark ? ColorScheme.dark : ColorScheme.light) : root.theme-mode == "dark" ? ColorScheme.dark : ColorScheme.light;
+        DesignTokens.dark = root.theme-mode == "dark" || (root.theme-mode == "system" && root.system-dark);
+    }
+    changed system-dark => {
+        if (root.theme-mode == "system") { Palette.color-scheme = root.system-dark ? ColorScheme.dark : ColorScheme.light; }
+        DesignTokens.dark = root.theme-mode == "dark" || (root.theme-mode == "system" && root.system-dark);
+    }
+    changed reduce-motion => { DesignTokens.reduce-motion = root.reduce-motion; }
+    init => {
+        root.system-dark = Palette.color-scheme == ColorScheme.dark;
+        DesignTokens.dark = root.system-dark;
+        DesignTokens.reduce-motion = root.reduce-motion;
+        Palette.color-scheme = root.system-dark ? ColorScheme.dark : ColorScheme.light;
+    }
+
+    Rectangle {
+        width: 100%; height: 100%; background: DesignTokens.background;
+        animate background { duration: DesignTokens.motion-normal; }
+        HorizontalLayout {
+            spacing: 0px;
+            Rectangle {
+                width: 220px; height: 100%; background: DesignTokens.surface-subtle;
+                VerticalLayout {
+                    padding-left: 22px; padding-right: 16px; padding-top: 22px; padding-bottom: 18px; spacing: 0px;
+                    HorizontalLayout {
+                        height: 40px; spacing: 10px;
+                        Image { source: @image-url("../assets/branding/logo-mark.svg"); width: 22px; height: 22px; colorize: DesignTokens.text-primary; }
+                        Text { text: "Kadivox"; font-family: "Golos Text"; font-size: 16px; font-weight: 600; color: DesignTokens.text-primary; vertical-alignment: center; }
+                    }
+                    Rectangle { height: 22px; }
+                    Text { text: "PREFERENCES"; font-family: "Golos Text"; font-size: 9px; font-weight: 600; color: DesignTokens.text-tertiary; }
+                    Rectangle { height: 10px; }
+                    for section[index] in ["General", "Appearance", "Desktop Presence", "Notifications", "Agents", "Wellness", "Attention", "Privacy", "Permissions", "About"]: Button {
+                        text: section;
+                        checkable: true;
+                        checked: root.selected-section == section;
+                        horizontal-stretch: 1;
+                        clicked => { root.selected-section = section; }
+                    }
+                    Rectangle { vertical-stretch: 1; }
+                    Text { text: "FOUNDATION  ·  PROTOTYPE"; font-family: "Golos Text"; font-size: 8px; color: DesignTokens.text-tertiary; }
                 }
-                Rectangle { horizontal-stretch: 1; }
-                Text {
-                    text: "Prototype states only · No agent connection";
-                    font-family: "Golos Text";
-                    font-size: 9px;
-                    color: DesignTokens.text-tertiary;
-                    vertical-alignment: center;
+            }
+            Rectangle { width: 1px; height: 100%; background: DesignTokens.border; }
+            VerticalLayout {
+                padding-left: 34px; padding-right: 34px; padding-top: 26px; padding-bottom: 20px; spacing: 0px;
+                HorizontalLayout {
+                    height: 38px;
+                    VerticalLayout {
+                        spacing: 2px;
+                        Text { text: root.selected-section; font-family: "Golos Text"; font-size: 20px; font-weight: 600; color: DesignTokens.text-primary; }
+                        Text { text: "Kadivox preferences"; font-family: "Golos Text"; font-size: 10px; color: DesignTokens.text-tertiary; }
+                    }
+                    Rectangle { horizontal-stretch: 1; }
+                    Button { text: "Close"; clicked => { root.close-settings(); } }
+                }
+                Rectangle { height: 18px; }
+                Rectangle { width: 100%; height: 1px; background: DesignTokens.border; }
+                Rectangle { height: 22px; }
+
+                if root.selected-section == "General": VerticalLayout {
+                    spacing: 18px;
+                    Text { text: "Session"; font-family: "Golos Text"; font-size: 13px; font-weight: 600; color: DesignTokens.text-primary; }
+                    Text { text: "Installing or launching Kadivox does not start monitoring. Session controls below change prototype UI state only."; font-family: "Golos Text"; font-size: 11px; color: DesignTokens.text-secondary; wrap: word-wrap; }
+                    HorizontalLayout {
+                        spacing: 12px;
+                        Button { text: "Off"; checked: root.app-state == "off"; checkable: true; clicked => { root.set-state("off"); } }
+                        Button { text: "Ready"; checked: root.app-state == "ready"; checkable: true; clicked => { root.set-state("ready"); } }
+                        Button { text: "Active"; checked: root.app-state == "active"; checkable: true; clicked => { root.set-state("active"); } }
+                        Button { text: "Paused"; checked: root.app-state == "paused"; checkable: true; clicked => { root.set-state("paused"); } }
+                    }
+                    Text { text: "Current state: " + root.state-label(root.app-state); font-family: "Golos Text"; font-size: 11px; color: DesignTokens.text-tertiary; }
+                    Rectangle { height: 8px; }
+                    Text { text: "Capsule preview state"; font-family: "Golos Text"; font-size: 13px; font-weight: 600; color: DesignTokens.text-primary; }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        for state[index] in ["idle", "working", "waiting", "success", "error", "paused", "wellness"]: Button {
+                            text: state;
+                            checked: root.capsule-state == state;
+                            checkable: true;
+                            clicked => { root.set-capsule-state(state); }
+                        }
+                    }
+                    Text { text: "All capsule signals here are illustrations. No agent events or wellbeing data are connected."; font-family: "Golos Text"; font-size: 10px; color: DesignTokens.text-tertiary; wrap: word-wrap; }
+                }
+
+                if root.selected-section == "Appearance": VerticalLayout {
+                    spacing: 18px;
+                    Text { text: "Color theme"; font-family: "Golos Text"; font-size: 13px; font-weight: 600; color: DesignTokens.text-primary; }
+                    Text { text: "System follows the color scheme supplied by the selected platform backend. Live OS changes are not watched by this prototype."; font-family: "Golos Text"; font-size: 11px; color: DesignTokens.text-secondary; wrap: word-wrap; }
+                    HorizontalLayout {
+                        spacing: 10px;
+                        for mode[index] in ["system", "light", "dark"]: Button {
+                            text: mode == "system" ? "System" : mode == "light" ? "Light" : "Dark";
+                            checked: root.theme-mode == mode;
+                            checkable: true;
+                            clicked => { root.theme-mode = mode; root.set-theme(mode); }
+                        }
+                    }
+                    CheckBox { text: "Reduce motion"; checked <=> root.reduce-motion; toggled => { root.set-reduce-motion(root.reduce-motion); } }
+                }
+
+                if root.selected-section == "Desktop Presence": VerticalLayout {
+                    spacing: 16px;
+                    Text { text: "Desktop Presence"; font-family: "Golos Text"; font-size: 13px; font-weight: 600; color: DesignTokens.text-primary; }
+                    Text { text: "Choose when the small capsule may appear. Presence is separate from application launch and session state."; font-family: "Golos Text"; font-size: 11px; color: DesignTokens.text-secondary; wrap: word-wrap; }
+                    for mode[index] in ["automatic", "minimal", "hidden"]: Button {
+                        text: mode == "automatic" ? "Automatic" : mode == "minimal" ? "Minimal" : "Hidden";
+                        checked: root.presence-mode == mode;
+                        checkable: true;
+                        horizontal-stretch: 1;
+                        clicked => { root.presence-mode = mode; root.set-presence(mode); }
+                    }
+                    Text { text: root.presence-mode == "automatic" ? "Active session only; idle and paused signals stay tucked away." : root.presence-mode == "minimal" ? "A compact capsule remains visible during Active and Paused sessions." : "The capsule stays hidden unless you explicitly open it."; font-family: "Golos Text"; font-size: 10px; color: DesignTokens.text-tertiary; wrap: word-wrap; }
+                    Button { text: root.capsule-explicitly-open ? "Close capsule preview" : "Open capsule preview"; clicked => { root.set-capsule-open(!root.capsule-explicitly-open); } }
+                    Text { text: "Display target: Primary display. Automatic gaze or display switching is not implemented."; font-family: "Golos Text"; font-size: 10px; color: DesignTokens.text-tertiary; wrap: word-wrap; }
+                }
+
+                if root.selected-section != "General" && root.selected-section != "Appearance" && root.selected-section != "Desktop Presence": VerticalLayout {
+                    spacing: 14px;
+                    Text { text: root.section-description(root.selected-section); font-family: "Golos Text"; font-size: 12px; color: DesignTokens.text-secondary; wrap: word-wrap; }
+                    Rectangle { height: 10px; }
+                    Text { text: "PLANNED · NOT CONFIGURABLE YET"; font-family: "Golos Text"; font-size: 9px; font-weight: 600; color: DesignTokens.text-tertiary; }
+                }
+                Rectangle { vertical-stretch: 1; }
+                Rectangle { width: 100%; height: 1px; background: DesignTokens.border; }
+                HorizontalLayout {
+                    height: 36px;
+                    Text { text: "Kadivox · local-first by direction"; font-family: "Golos Text"; font-size: 9px; color: DesignTokens.text-tertiary; vertical-alignment: center; }
+                    Rectangle { horizontal-stretch: 1; }
+                    Text { text: "Session " + root.state-label(root.app-state); font-family: "Golos Text"; font-size: 9px; color: DesignTokens.text-tertiary; vertical-alignment: center; }
                 }
             }
         }
