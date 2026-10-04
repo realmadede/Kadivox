@@ -39,7 +39,7 @@ if (isDownloadPage) {
       <section class="download-grid" aria-label="Planned platform downloads">
         <article class="download-card">
           <span class="card-index">01 / LINUX</span>
-          <img class="download-app-mark" src="/branding/app-icon.svg" alt="" />
+          <img class="platform-logo platform-logo-linux" src="/platforms/linux-tux.svg" alt="Tux, the Linux mascot" />
           <h2>Linux</h2>
           <p class="platform-detail">GNOME + Wayland</p>
           <p class="platform-status">Initial target · Integration not started</p>
@@ -48,7 +48,7 @@ if (isDownloadPage) {
         </article>
         <article class="download-card">
           <span class="card-index">02 / WINDOWS</span>
-          <img class="download-app-mark" src="/branding/app-icon.svg" alt="" />
+          <img class="platform-logo platform-logo-windows" src="/platforms/windows.svg" alt="Windows logo" />
           <h2>Windows</h2>
           <p class="platform-detail">Windows desktop</p>
           <p class="platform-status">Initial target · Integration not started</p>
@@ -57,7 +57,7 @@ if (isDownloadPage) {
         </article>
         <article class="download-card">
           <span class="card-index">03 / MACOS</span>
-          <img class="download-app-mark" src="/branding/app-icon.svg" alt="" />
+          <img class="platform-logo platform-logo-apple" src="/platforms/apple.svg" alt="Apple logo" />
           <h2>macOS</h2>
           <p class="platform-detail">Apple Silicon · Intel</p>
           <p class="platform-status">Initial target · Integration not started</p>
