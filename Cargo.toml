@@ -17,6 +17,7 @@ rust-version = "1.85"
 license = "LicenseRef-Proprietary"
 
 [workspace.dependencies]
+atomicwrites = "0.4.4"
 kadivox-core = { path = "crates/core" }
 slint = { version = "1.13", default-features = false, features = [
     "accessibility",

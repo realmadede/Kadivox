@@ -1,6 +1,7 @@
 //! Local persistence boundary for user-selected Kadivox preferences.
 
-use std::fs::{self, File};
+use atomicwrites::{AllowOverwrite, AtomicFile};
+use std::fs;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
@@ -78,15 +79,9 @@ fn write_preferences(path: &Path, preferences: &Preferences) -> io::Result<()> {
     })?;
     fs::create_dir_all(parent)?;
 
-    let temporary_path = path.with_extension("conf.tmp");
-    let mut file = File::create(&temporary_path)?;
-    file.write_all(serialize_preferences(preferences).as_bytes())?;
-    file.sync_all()?;
-    #[cfg(windows)]
-    if path.exists() {
-        fs::remove_file(path)?;
-    }
-    fs::rename(temporary_path, path)
+    AtomicFile::new(path, AllowOverwrite)
+        .write(|file| file.write_all(serialize_preferences(preferences).as_bytes()))
+        .map_err(io::Error::from)
 }
 
 fn serialize_preferences(preferences: &Preferences) -> String {
@@ -214,7 +209,9 @@ mod tests {
     use super::{
         Preferences, WindowFrame, parse_preferences, serialize_preferences, write_preferences,
     };
+    use atomicwrites::{AllowOverwrite, AtomicFile};
     use std::fs;
+    use std::io::{self, Write};
 
     #[test]
     fn preferences_round_trip_with_window_geometry() {
@@ -273,5 +270,29 @@ mod tests {
         fs::remove_file(&path).expect("remove test preferences");
 
         assert_eq!(restored, preferences);
+    }
+
+    #[test]
+    fn failed_atomic_write_preserves_existing_preferences() {
+        let path = std::env::temp_dir().join(format!(
+            "kadivox-settings-atomic-failure-{}.conf",
+            std::process::id()
+        ));
+        let original = Preferences {
+            theme: "dark".into(),
+            ..Preferences::default()
+        };
+        write_preferences(&path, &original).expect("write initial preferences");
+
+        let result: Result<(), atomicwrites::Error<io::Error>> =
+            AtomicFile::new(&path, AllowOverwrite).write(|file| {
+                file.write_all(b"incomplete")?;
+                Err(io::Error::other("simulated write failure"))
+            });
+
+        assert!(result.is_err());
+        let restored = parse_preferences(&fs::read_to_string(&path).expect("read preserved file"));
+        fs::remove_file(&path).expect("remove test preferences");
+        assert_eq!(restored, original);
     }
 }
