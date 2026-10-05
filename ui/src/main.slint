@@ -455,78 +455,6 @@ component SettingsEmptyState inherits Rectangle {
     }
 }
 
-component PresencePreview inherits Rectangle {
-    in property <string> label;
-    in property <string> value;
-    in property <bool> selected;
-    callback choose(string);
-
-    height: 84px;
-    border-radius: 8px;
-    background: root.selected ? DesignTokens.accent-soft : touch-area.has-hover ? DesignTokens.surface-hover : DesignTokens.surface-elevated;
-    border-width: focus-scope.has-focus || root.selected ? 2px : 1px;
-    border-color: root.selected || focus-scope.has-focus ? DesignTokens.focus : DesignTokens.divider;
-    forward-focus: focus-scope;
-    accessible-role: button;
-    accessible-label: root.label + " desktop presence";
-    accessible-checkable: true;
-    accessible-checked: root.selected;
-    accessible-action-default => { root.choose(root.value); }
-    animate background, border-color { duration: DesignTokens.motion-fast; }
-
-    Rectangle {
-        x: 14px;
-        y: 13px;
-        width: 94px;
-        height: 28px;
-        border-radius: 14px;
-        background: DesignTokens.surface-elevated;
-        border-width: 1px;
-        border-color: DesignTokens.border;
-        opacity: root.value == "hidden" ? 0.48 : 1;
-        Rectangle {
-            x: 8px;
-            y: 8px;
-            width: 10px;
-            height: 10px;
-            border-radius: 5px;
-            background: DesignTokens.accent;
-        }
-        Rectangle {
-            x: 25px;
-            y: 10px;
-            width: root.value == "minimal" ? 42px : 56px;
-            height: 6px;
-            border-radius: 3px;
-            background: DesignTokens.surface-secondary;
-        }
-        if root.value == "automatic": Rectangle { x: 78px; y: 9px; width: 5px; height: 5px; border-radius: 3px; background: DesignTokens.accent; }
-    }
-    Text {
-        x: 14px;
-        y: 51px;
-        text: root.label;
-        font-family: DesignTokens.font-family;
-        font-size: 12px;
-        font-weight: root.selected ? 600 : 500;
-        color: root.selected ? DesignTokens.accent-strong : DesignTokens.text-primary;
-        vertical-alignment: center;
-    }
-    touch-area := TouchArea {
-        clicked => { focus-scope.focus(); root.choose(root.value); }
-    }
-    focus-scope := FocusScope {
-        x: 0px;
-        width: 0px;
-        key-pressed(event) => {
-            if (event.text == " " || event.text == "\n") {
-                root.choose(root.value);
-                return accept;
-            }
-            return reject;
-        }
-    }
-}
 
 component SettingsCard inherits Rectangle {
     background: DesignTokens.surface-primary;
@@ -1094,46 +1022,20 @@ export component SettingsWindow inherits Window {
 
                         if root.search-query == "" && root.selected-page == "Presence": VerticalLayout {
                             spacing: 12px;
-                            SettingsCard {
-                                VerticalLayout {
-                                    spacing: 2px;
-                                    Text { text: "Desktop Presence"; font-family: "Golos Text"; font-size: 14px; font-weight: 500; color: DesignTokens.text-primary; }
-                                    Text { text: "Choose how visible Kadivox should feel on your desktop."; font-family: "Golos Text"; font-size: 12px; color: DesignTokens.text-secondary; }
-                                    Rectangle { height: 10px; }
-                                    HorizontalLayout {
-                                        spacing: 9px;
-                                        PresencePreview {
-                                            horizontal-stretch: 1;
-                                            label: "Automatic";
-                                            value: "automatic";
-                                            selected: root.presence-mode == "automatic";
-                                            choose(value) => { root.presence-mode = value; root.set-presence(value); }
-                                        }
-                                        PresencePreview {
-                                            horizontal-stretch: 1;
-                                            label: "Minimal";
-                                            value: "minimal";
-                                            selected: root.presence-mode == "minimal";
-                                            choose(value) => { root.presence-mode = value; root.set-presence(value); }
-                                        }
-                                        PresencePreview {
-                                            horizontal-stretch: 1;
-                                            label: "Hidden";
-                                            value: "hidden";
-                                            selected: root.presence-mode == "hidden";
-                                            choose(value) => { root.presence-mode = value; root.set-presence(value); }
-                                        }
-                                    }
-                                    Rectangle { height: 10px; }
-                                    Text { text: root.presence-mode == "automatic" ? "Automatic: quiet by default, available when something needs you." : root.presence-mode == "minimal" ? "Minimal: a small, steady presence during focused work." : "Hidden: no desktop presence unless you open Kadivox."; font-family: "Golos Text"; font-size: 12px; color: DesignTokens.text-primary; wrap: word-wrap; }
-                                }
+                            SettingsEmptyState {
+                                kind: "Presence";
+                                eyebrow: "DESKTOP PRESENCE";
+                                title: "Quiet by default.";
+                                description: "The desktop capsule will let you choose how visible Kadivox should feel on your desktop.";
+                                status: "The desktop capsule is not part of this build.";
                             }
-                            SettingsCard {
-                                HorizontalLayout {
-                                    spacing: 10px;
-                                    Rectangle { width: 6px; Rectangle { y: 5px; width: 6px; height: 6px; border-radius: 3px; background: DesignTokens.accent; } }
-                                    Text { text: "Your choice is saved now. The desktop capsule is not part of this build, so it has no visible effect yet."; font-family: "Golos Text"; font-size: 12px; color: DesignTokens.text-secondary; wrap: word-wrap; }
-                                }
+                            FutureList {
+                                heading: "PLANNED MODES";
+                                items: [
+                                    { title: "Automatic", detail: "Quiet by default, available when something needs you." },
+                                    { title: "Minimal", detail: "A small, steady presence during focused work." },
+                                    { title: "Hidden", detail: "No desktop presence unless you open Kadivox." },
+                                ];
                             }
                         }
 

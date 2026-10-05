@@ -190,7 +190,7 @@ fn activity_metrics() -> Vec<ActivityMetric> {
         ("Idle time", "Today"),
         ("Longest session", "This week"),
         ("Agent sessions", "Today"),
-        ("Completed tasks", "Today"),
+        ("Completions", "Today"),
         ("Approvals", "Today"),
         ("Errors", "Today"),
         ("Breaks", "Today"),
