@@ -207,33 +207,89 @@ fn activity_metrics() -> Vec<ActivityMetric> {
 
 pub(crate) fn run() -> Result<(), Box<dyn std::error::Error>> {
     let settings = SettingsWindow::new()?;
+    let capsule = crate::CapsuleWindow::new()?;
+
     let mut initial_preferences = load_preferences().unwrap_or_default();
     let login_enabled = startup::is_launch_at_login_enabled();
     initial_preferences.launch_at_login = login_enabled;
     let preferences = Rc::new(RefCell::new(initial_preferences));
 
     apply_preferences(&settings, &preferences.borrow());
-    install_preference_handlers(&settings, &preferences);
+    install_preference_handlers(&settings, &capsule, &preferences);
     install_window_events(&settings, &preferences);
+
+    capsule.set_state("off".into());
+    capsule.set_reduce_motion(preferences.borrow().reduce_motion);
+    capsule.set_theme_mode(preferences.borrow().theme.clone().into());
+
+    let capsule_weak_start = capsule.as_weak();
+    capsule.on_action_start(move || {
+        if let Some(capsule) = capsule_weak_start.upgrade() {
+            capsule.set_state("ready".into());
+
+            let capsule_weak = capsule.as_weak();
+            Timer::single_shot(Duration::from_millis(600), move || {
+                if let Some(capsule) = capsule_weak.upgrade() {
+                    capsule.set_state("active".into());
+                }
+            });
+        }
+    });
+
+    let capsule_weak_pause = capsule.as_weak();
+    capsule.on_action_pause(move || {
+        if let Some(capsule) = capsule_weak_pause.upgrade() {
+            capsule.set_state("paused".into());
+        }
+    });
+
+    let capsule_weak_resume = capsule.as_weak();
+    capsule.on_action_resume(move || {
+        if let Some(capsule) = capsule_weak_resume.upgrade() {
+            capsule.set_state("active".into());
+        }
+    });
+
+    let settings_weak_from_capsule = settings.as_weak();
+    capsule.on_action_settings(move || {
+        if let Some(settings) = settings_weak_from_capsule.upgrade() {
+            settings.show().ok();
+        }
+    });
+
+    capsule.on_action_exit(move || {
+        let _ = slint::quit_event_loop();
+    });
+
     let settings_weak_for_appearance = settings.as_weak();
+    let capsule_weak_for_appearance = capsule.as_weak();
     platform::watch_appearance(move |appearance| {
         let settings_weak = settings_weak_for_appearance.clone();
+        let capsule_weak = capsule_weak_for_appearance.clone();
         let _ = slint::invoke_from_event_loop(move || {
-            if let Some(settings) = settings_weak.upgrade() {
-                let native_theme = settings
+            let mut appearance_str = appearance.as_str();
+            let native_theme = if let Some(settings) = settings_weak.upgrade() {
+                settings
                     .window()
                     .with_winit_window(|window| window.theme())
-                    .flatten();
-                let appearance = if appearance == SystemAppearance::Unknown {
-                    match native_theme {
-                        Some(winit::window::Theme::Light) => SystemAppearance::Light,
-                        Some(winit::window::Theme::Dark) => SystemAppearance::Dark,
-                        None => SystemAppearance::Unknown,
-                    }
-                } else {
-                    appearance
+                    .flatten()
+            } else {
+                None
+            };
+
+            if appearance == SystemAppearance::Unknown {
+                appearance_str = match native_theme {
+                    Some(winit::window::Theme::Light) => "light",
+                    Some(winit::window::Theme::Dark) => "dark",
+                    None => "unknown",
                 };
-                settings.set_system_appearance(appearance.as_str().into());
+            }
+
+            if let Some(settings) = settings_weak.upgrade() {
+                settings.set_system_appearance(appearance_str.into());
+            }
+            if let Some(capsule) = capsule_weak.upgrade() {
+                capsule.set_system_appearance(appearance_str.into());
             }
         });
     });
@@ -244,15 +300,22 @@ pub(crate) fn run() -> Result<(), Box<dyn std::error::Error>> {
             frame.height.clamp(520, 1800),
         ));
     }
+
     let settings_weak = settings.as_weak();
     let preferences_for_restore = Rc::clone(&preferences);
+    let capsule_weak_for_position = capsule.as_weak();
     Timer::single_shot(Duration::from_millis(0), move || {
         if let Some(settings) = settings_weak.upgrade() {
             restore_window_geometry(&settings, &preferences_for_restore.borrow());
             save_window_frame(&settings, &preferences_for_restore);
         }
+        if let Some(capsule) = capsule_weak_for_position.upgrade() {
+            position_capsule_top_center(&capsule);
+        }
     });
-    settings.show()?;
+
+    capsule.show()?;
+
     slint::run_event_loop_until_quit()?;
     Ok(())
 }
@@ -289,8 +352,14 @@ pub(crate) fn apply_preferences(settings: &SettingsWindow, preferences: &Prefere
     settings.set_feedback_endpoint_configured(configured_feedback_endpoint().is_some());
 }
 
-fn install_preference_handlers(settings: &SettingsWindow, preferences: &Rc<RefCell<Preferences>>) {
+fn install_preference_handlers(
+    settings: &SettingsWindow,
+    capsule: &crate::CapsuleWindow,
+    preferences: &Rc<RefCell<Preferences>>,
+) {
     let settings_weak = settings.as_weak();
+    let capsule_weak = capsule.as_weak();
+
     let preferences_for_navigation = Rc::clone(preferences);
     let settings_weak_for_navigation = settings_weak.clone();
     settings.on_navigate(move |page| {
@@ -336,6 +405,7 @@ fn install_preference_handlers(settings: &SettingsWindow, preferences: &Rc<RefCe
 
     let preferences_for_theme = Rc::clone(preferences);
     let settings_weak_for_theme = settings_weak.clone();
+    let capsule_weak_for_theme = capsule_weak.clone();
     settings.on_set_theme(move |theme| {
         if let Some(theme) = valid_theme(theme.as_str()) {
             let mut preferences = preferences_for_theme.borrow_mut();
@@ -346,12 +416,15 @@ fn install_preference_handlers(settings: &SettingsWindow, preferences: &Rc<RefCe
                 if let Some(settings) = settings_weak_for_theme.upgrade() {
                     settings.set_theme_mode(previous_theme.into());
                 }
+            } else if let Some(capsule) = capsule_weak_for_theme.upgrade() {
+                capsule.set_theme_mode(preferences.theme.clone().into());
             }
         }
     });
 
     let preferences_for_motion = Rc::clone(preferences);
     let settings_weak_for_motion = settings_weak.clone();
+    let capsule_weak_for_motion = capsule_weak.clone();
     settings.on_set_reduce_motion(move |enabled| {
         let mut preferences = preferences_for_motion.borrow_mut();
         let previous = preferences.reduce_motion;
@@ -361,6 +434,8 @@ fn install_preference_handlers(settings: &SettingsWindow, preferences: &Rc<RefCe
             if let Some(settings) = settings_weak_for_motion.upgrade() {
                 settings.set_reduce_motion(previous);
             }
+        } else if let Some(capsule) = capsule_weak_for_motion.upgrade() {
+            capsule.set_reduce_motion(enabled);
         }
     });
 
@@ -829,6 +904,22 @@ fn save_window_frame(settings: &SettingsWindow, preferences: &Rc<RefCell<Prefere
     }
 }
 
+
+fn position_capsule_top_center(capsule: &crate::CapsuleWindow) {
+    capsule.window().with_winit_window(|window| {
+        let monitor = window
+            .current_monitor()
+            .or_else(|| window.primary_monitor());
+        if let Some(monitor) = monitor {
+            let position = monitor.position();
+            let size = monitor.size();
+            let width = (200.0_f64 * monitor.scale_factor()).round() as u32;
+            let x = position.x + (size.width.saturating_sub(width)) as i32 / 2;
+            let y = position.y + (16.0_f64 * monitor.scale_factor()).round() as i32;
+            window.set_outer_position(slint::winit_030::winit::dpi::PhysicalPosition::new(x, y));
+        }
+    });
+}
 #[cfg(test)]
 mod tests {
     use super::{
