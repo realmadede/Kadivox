@@ -19,6 +19,7 @@ enum SettingsPage {
     General,
     Appearance,
     Presence,
+    Activity,
     Agents,
     Notifications,
     Wellness,
@@ -34,6 +35,7 @@ impl SettingsPage {
             "General" => Some(Self::General),
             "Appearance" => Some(Self::Appearance),
             "Presence" => Some(Self::Presence),
+            "Activity" => Some(Self::Activity),
             "Agents" => Some(Self::Agents),
             "Notifications" => Some(Self::Notifications),
             "Wellness" => Some(Self::Wellness),
@@ -50,6 +52,7 @@ impl SettingsPage {
             Self::General => "General",
             Self::Appearance => "Appearance",
             Self::Presence => "Presence",
+            Self::Activity => "Activity",
             Self::Agents => "Agents",
             Self::Notifications => "Notifications",
             Self::Wellness => "Wellness",
@@ -99,6 +102,11 @@ const SEARCH_ENTRIES: &[SearchEntry] = &[
         id: "presence",
         page: "Presence",
         keywords: "presence desktop automatic minimal hidden capsule",
+    },
+    SearchEntry {
+        id: "Activity",
+        page: "Activity",
+        keywords: "activity active time session idle longest continuous work analytics",
     },
     SearchEntry {
         id: "Feedback",
@@ -156,8 +164,16 @@ pub(crate) fn run() -> Result<(), Box<dyn std::error::Error>> {
                     .window()
                     .with_winit_window(|window| window.theme())
                     .flatten();
-                settings.set_system_dark(appearance.is_dark_with_native_fallback(native_theme));
-                settings.set_system_appearance_known(appearance != SystemAppearance::Unknown);
+                let appearance = if appearance == SystemAppearance::Unknown {
+                    match native_theme {
+                        Some(winit::window::Theme::Light) => SystemAppearance::Light,
+                        Some(winit::window::Theme::Dark) => SystemAppearance::Dark,
+                        None => SystemAppearance::Unknown,
+                    }
+                } else {
+                    appearance
+                };
+                settings.set_system_appearance(appearance.as_str().into());
             }
         });
     });
@@ -201,8 +217,7 @@ fn apply_preferences(settings: &SettingsWindow, preferences: &Preferences) {
         .with_winit_window(|window| window.theme())
         .flatten();
     let appearance = platform::current_appearance(native_theme);
-    settings.set_system_dark(appearance.is_dark());
-    settings.set_system_appearance_known(appearance != SystemAppearance::Unknown);
+    settings.set_system_appearance(appearance.as_str().into());
     settings.set_build_channel(
         option_env!("KADIVOX_BUILD_CHANNEL")
             .unwrap_or("Development")
@@ -497,8 +512,8 @@ fn install_window_events(settings: &SettingsWindow, preferences: &Rc<RefCell<Pre
                         winit::window::Theme::Light => SystemAppearance::Light,
                         winit::window::Theme::Dark => SystemAppearance::Dark,
                     };
-                    if !cfg!(target_os = "linux") || !settings.get_system_appearance_known() {
-                        settings.set_system_dark(appearance.is_dark());
+                    if !cfg!(target_os = "linux") || settings.get_system_appearance() == "unknown" {
+                        settings.set_system_appearance(appearance.as_str().into());
                     }
                 }
             }
@@ -661,6 +676,7 @@ mod tests {
     fn page_model_has_one_canonical_key_for_each_settings_page() {
         assert_eq!(valid_page("General"), Some("General"));
         assert_eq!(valid_page("Appearance"), Some("Appearance"));
+        assert_eq!(valid_page("Activity"), Some("Activity"));
         assert_eq!(valid_page("Privacy"), Some("PrivacySecurity"));
         assert_eq!(valid_page("Privacy & Security"), Some("PrivacySecurity"));
         assert_eq!(valid_page("Feedback"), Some("Feedback"));

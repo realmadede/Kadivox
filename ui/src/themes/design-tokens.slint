@@ -24,6 +24,8 @@ export global DesignTokens {
     out property <color> surface-secondary: dark ? #252a28 : #edf0eb;
     out property <color> surface-elevated: dark ? #2b312e : #ffffff;
     out property <color> surface-subtle: dark ? #1d2220 : #f6f8f4;
+    out property <color> surface-hover: dark ? #2a302d : #e9ede8;
+    out property <color> surface-selected: dark ? #2b3930 : #e4ede6;
     out property <color> surface: surface-primary;
     out property <color> text-primary: dark ? #f1f3ef : #202923;
     out property <color> text-secondary: dark ? #b1b9b3 : #667169;
@@ -34,13 +36,23 @@ export global DesignTokens {
     out property <color> accent-strong: dark ? #c3d9c9 : #315640;
     out property <color> accent-soft: dark ? #293a30 : #e4ede6;
     out property <color> accent-subtle: accent-soft;
-    out property <color> navigation-selected: dark ? #2b3930 : #e4ede6;
-    out property <color> navigation-hover: dark ? #2a302d : #e9ede8;
+    out property <color> navigation-selected: surface-selected;
+    out property <color> navigation-hover: surface-hover;
     out property <color> navigation-focus: dark ? #c1d6c7 : #365e48;
     out property <color> success: dark ? #a6c4ad : #426b55;
     out property <color> warning: dark ? #e4b884 : #a96236;
     out property <color> danger: dark ? #e4a59a : #a84c41;
     out property <color> focus: dark ? #a6c4ad : #426b55;
+    out property <color> preview-light-window: #f8faf6;
+    out property <color> preview-light-panel: #e9eee8;
+    out property <color> preview-light-heading: #59665c;
+    out property <color> preview-light-muted: #adb6ac;
+    out property <color> preview-light-card: #e8efe8;
+    out property <color> preview-dark-window: #202523;
+    out property <color> preview-dark-panel: #2b312e;
+    out property <color> preview-dark-heading: #d7ded9;
+    out property <color> preview-dark-muted: #76827a;
+    out property <color> preview-dark-card: #29352e;
 
     out property <duration> motion-instant: reduce-motion ? 0ms : 90ms;
     out property <duration> motion-fast: reduce-motion ? 60ms : 150ms;

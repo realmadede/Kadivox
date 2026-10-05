@@ -8,18 +8,11 @@ pub(crate) enum SystemAppearance {
 }
 
 impl SystemAppearance {
-    pub(crate) fn is_dark(self) -> bool {
-        self == Self::Dark
-    }
-
-    pub(crate) fn is_dark_with_native_fallback(
-        self,
-        native_theme: Option<slint::winit_030::winit::window::Theme>,
-    ) -> bool {
+    pub(crate) fn as_str(self) -> &'static str {
         match self {
-            Self::Unknown => from_native_theme(native_theme).is_dark(),
-            Self::Light => false,
-            Self::Dark => true,
+            Self::Unknown => "unknown",
+            Self::Light => "light",
+            Self::Dark => "dark",
         }
     }
 }
@@ -148,6 +141,9 @@ mod linux {
             assert_eq!(appearance_from_portal_scheme(0), SystemAppearance::Unknown);
             assert_eq!(appearance_from_portal_scheme(1), SystemAppearance::Dark);
             assert_eq!(appearance_from_portal_scheme(2), SystemAppearance::Light);
+            assert_eq!(SystemAppearance::Unknown.as_str(), "unknown");
+            assert_eq!(SystemAppearance::Light.as_str(), "light");
+            assert_eq!(SystemAppearance::Dark.as_str(), "dark");
         }
     }
 }
