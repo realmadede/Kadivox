@@ -170,6 +170,7 @@ fn is_known_page(page: &str) -> bool {
         "General"
             | "Appearance"
             | "Presence"
+            | "Activity"
             | "Agents"
             | "Notifications"
             | "Wellness"
@@ -234,6 +235,42 @@ mod tests {
             parse_preferences(&serialize_preferences(&preferences)),
             preferences
         );
+    }
+
+    #[test]
+    fn every_settings_page_and_choice_survives_a_restart() {
+        for page in [
+            "General",
+            "Appearance",
+            "Presence",
+            "Activity",
+            "Agents",
+            "Notifications",
+            "Wellness",
+            "Attention",
+            "PrivacySecurity",
+            "Feedback",
+            "About",
+        ] {
+            for (theme, presence, reduce_motion) in [
+                ("system", "automatic", false),
+                ("light", "minimal", true),
+                ("dark", "hidden", false),
+            ] {
+                let preferences = Preferences {
+                    theme: theme.into(),
+                    reduce_motion,
+                    desktop_presence: presence.into(),
+                    selected_page: page.into(),
+                    ..Preferences::default()
+                };
+                assert_eq!(
+                    parse_preferences(&serialize_preferences(&preferences)),
+                    preferences,
+                    "{page} {theme} {presence}"
+                );
+            }
+        }
     }
 
     #[test]

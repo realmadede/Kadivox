@@ -1,15 +1,16 @@
-use crate::SettingsWindow;
 use crate::platform::{self, SystemAppearance};
 use crate::startup;
+use crate::{ActivityMetric, NavState, SearchHit, SettingsWindow};
 use kadivox_storage::{Preferences, WindowFrame, load_preferences, save_preferences};
 use slint::winit_030::{WinitWindowAccessor, winit};
-use slint::{CloseRequestResponse, ComponentHandle, SharedString, Timer, TimerMode};
+use slint::{CloseRequestResponse, ComponentHandle, ModelRc, SharedString, Timer, TimerMode};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::Duration;
 
 struct SearchEntry {
     id: &'static str,
+    title: &'static str,
     page: &'static str,
     keywords: &'static str,
 }
@@ -85,65 +86,124 @@ fn shortcut_action(is_macos: bool, control: bool, meta: bool, key: &str) -> Opti
 const SEARCH_ENTRIES: &[SearchEntry] = &[
     SearchEntry {
         id: "launch-at-login",
+        title: "Launch at login",
         page: "General",
-        keywords: "launch at login startup app start boot general manually session",
+        keywords: "launch kadivox at login startup start boot sign in general",
+    },
+    SearchEntry {
+        id: "session-behavior",
+        title: "Session behavior",
+        page: "General",
+        keywords: "session behavior launching does not start a session manual deliberate",
     },
     SearchEntry {
         id: "theme",
+        title: "Theme",
         page: "Appearance",
-        keywords: "theme appearance system light dark color",
+        keywords: "theme appearance system light dark color mode look",
     },
     SearchEntry {
         id: "reduce-motion",
+        title: "Reduce Motion",
         page: "Appearance",
-        keywords: "reduce motion animation transition movement",
+        keywords: "reduce motion animation transition movement simpler",
     },
     SearchEntry {
         id: "presence",
+        title: "Desktop Presence",
         page: "Presence",
-        keywords: "presence desktop automatic minimal hidden capsule",
+        keywords: "presence desktop visibility automatic minimal hidden capsule",
     },
     SearchEntry {
         id: "Activity",
+        title: "Activity",
         page: "Activity",
-        keywords: "activity active time session idle longest continuous work analytics",
-    },
-    SearchEntry {
-        id: "Feedback",
-        page: "Feedback",
-        keywords: "feedback bug idea design message contact rating",
+        keywords: "activity active time current session idle longest continuous work analytics history trends",
     },
     SearchEntry {
         id: "Agents",
+        title: "Agents",
         page: "Agents",
-        keywords: "agents connections claude codex gemini antigravity opencode",
+        keywords: "agents coding connections detected claude codex gemini antigravity opencode",
     },
     SearchEntry {
         id: "Notifications",
+        title: "Notifications",
         page: "Notifications",
-        keywords: "notifications approvals completion errors reminders",
+        keywords: "notifications approvals completion errors alerts reminders",
     },
     SearchEntry {
         id: "Wellness",
+        title: "Wellness",
         page: "Wellness",
-        keywords: "wellness breaks long sessions",
+        keywords: "wellness breaks standing rhythm resume long sessions health",
     },
     SearchEntry {
         id: "Attention",
+        title: "Attention",
         page: "Attention",
-        keywords: "attention camera gaze tracking",
+        keywords: "attention presence display camera gaze focus",
     },
     SearchEntry {
         id: "PrivacySecurity",
+        title: "Privacy & Security",
         page: "PrivacySecurity",
-        keywords: "privacy security local telemetry permissions data",
+        keywords: "privacy security local first account permissions camera telemetry data",
+    },
+    SearchEntry {
+        id: "Feedback",
+        title: "Feedback",
+        page: "Feedback",
+        keywords: "feedback bug idea design other message contact rating email",
     },
     SearchEntry {
         id: "About",
+        title: "About",
         page: "About",
-        keywords: "about version proprietary kadivox",
+        keywords: "about version platform build channel license proprietary kadivox",
     },
 ];
+
+fn search_entries(query: &str) -> Vec<&'static SearchEntry> {
+    let query = query.trim().to_lowercase();
+    if query.is_empty() {
+        return Vec::new();
+    }
+    SEARCH_ENTRIES
+        .iter()
+        .filter(|entry| {
+            let haystack = format!(
+                "{} {} {} {}",
+                entry.id, entry.title, entry.page, entry.keywords
+            )
+            .to_lowercase();
+            query.split_whitespace().all(|word| haystack.contains(word))
+        })
+        .collect()
+}
+
+// Activity events do not exist yet; every metric stays unavailable until a real source records them.
+fn activity_metrics() -> Vec<ActivityMetric> {
+    [
+        ("Active time", "Today"),
+        ("Current session", "Since it began"),
+        ("Idle time", "Today"),
+        ("Longest session", "This week"),
+        ("Agent sessions", "Today"),
+        ("Completed tasks", "Today"),
+        ("Approvals", "Today"),
+        ("Errors", "Today"),
+        ("Breaks", "Today"),
+    ]
+    .into_iter()
+    .map(|(title, note)| ActivityMetric {
+        title: title.into(),
+        value: SharedString::new(),
+        note: note.into(),
+        available: false,
+    })
+    .collect()
+}
 
 pub(crate) fn run() -> Result<(), Box<dyn std::error::Error>> {
     let settings = SettingsWindow::new()?;
@@ -197,7 +257,7 @@ pub(crate) fn run() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-fn apply_preferences(settings: &SettingsWindow, preferences: &Preferences) {
+pub(crate) fn apply_preferences(settings: &SettingsWindow, preferences: &Preferences) {
     settings.set_selected_page(
         valid_page(&preferences.selected_page)
             .unwrap_or("General")
@@ -211,6 +271,9 @@ fn apply_preferences(settings: &SettingsWindow, preferences: &Preferences) {
             .into(),
     );
     settings.set_launch_at_login(preferences.launch_at_login);
+    settings.set_app_version(env!("CARGO_PKG_VERSION").into());
+    settings.set_activity_metrics(activity_metrics().as_slice().into());
+    settings.set_activity_has_data(false);
     settings.set_platform_label(platform_label().into());
     let native_theme = settings
         .window()
@@ -265,7 +328,7 @@ fn install_preference_handlers(settings: &SettingsWindow, preferences: &Rc<RefCe
             }
             if let Some(settings) = settings_weak_for_result.upgrade() {
                 settings.set_search_query("".into());
-                settings.set_search_results((&[] as &[SharedString]).into());
+                settings.set_search_results(ModelRc::default());
                 settings.set_selected_page(entry.page.into());
             }
         }
@@ -331,20 +394,21 @@ fn install_preference_handlers(settings: &SettingsWindow, preferences: &Rc<RefCe
 
     let settings_weak_for_feedback = settings_weak.clone();
     settings.on_send_feedback(move |rating, category, message, email| {
-        let Some(endpoint) = configured_feedback_endpoint() else {
-            if let Some(settings) = settings_weak_for_feedback.upgrade() {
-                settings.set_feedback_status("Feedback is not connected in this build.".into());
-            }
+        let Some(settings) = settings_weak_for_feedback.upgrade() else {
             return;
         };
-
-        let Some(category) = (match category.as_str() {
-            "bug" => Some("bug"),
-            "idea" => Some("idea"),
-            "design" => Some("design"),
-            "other" => Some("other"),
-            _ => None,
-        }) else {
+        let endpoint = configured_feedback_endpoint();
+        let Some(category) = prepare_feedback(
+            &settings,
+            rating,
+            category.as_str(),
+            message.as_str(),
+            email.as_str(),
+            endpoint.is_some(),
+        ) else {
+            return;
+        };
+        let Some(endpoint) = endpoint else {
             return;
         };
         let platform = if cfg!(target_os = "linux") {
@@ -364,10 +428,8 @@ fn install_preference_handlers(settings: &SettingsWindow, preferences: &Rc<RefCe
             "app_version": env!("CARGO_PKG_VERSION"),
             "platform": platform,
         });
-        if let Some(settings) = settings_weak_for_feedback.upgrade() {
-            settings.set_feedback_sending(true);
-            settings.set_feedback_status("Sending feedback...".into());
-        }
+        settings.set_feedback_sending(true);
+        set_feedback_status(&settings, "Sending feedback...", "info", "");
         let settings_weak = settings_weak_for_feedback.clone();
         std::thread::spawn(move || {
             let sent = ureq::post(&endpoint)
@@ -378,15 +440,23 @@ fn install_preference_handlers(settings: &SettingsWindow, preferences: &Rc<RefCe
             let _ = slint::invoke_from_event_loop(move || {
                 if let Some(settings) = settings_weak.upgrade() {
                     settings.set_feedback_sending(false);
-                    settings.set_feedback_status(if sent {
-                        "Thank you. Your feedback was sent.".into()
-                    } else {
-                        "Could not send feedback. Your message is still here.".into()
-                    });
                     if sent {
                         settings.set_feedback_rating(0);
                         settings.set_feedback_message("".into());
                         settings.set_feedback_email("".into());
+                        set_feedback_status(
+                            &settings,
+                            "Thank you. Your feedback was sent.",
+                            "success",
+                            "",
+                        );
+                    } else {
+                        set_feedback_status(
+                            &settings,
+                            "Could not send feedback. Your message is still here.",
+                            "error",
+                            "",
+                        );
                     }
                 }
             });
@@ -415,25 +485,90 @@ fn install_preference_handlers(settings: &SettingsWindow, preferences: &Rc<RefCe
     });
 }
 
-fn set_search_results(settings: &SettingsWindow, query: &str) {
-    let query = query.trim().to_lowercase();
-    let results = if query.is_empty() {
-        Vec::new()
-    } else {
-        SEARCH_ENTRIES
-            .iter()
-            .filter(|entry| {
-                entry.id.to_lowercase().contains(&query)
-                    || entry.page.to_lowercase().contains(&query)
-                    || entry.keywords.contains(&query)
-                    || query
-                        .split_whitespace()
-                        .all(|word| entry.keywords.contains(word))
-            })
-            .map(|entry| SharedString::from(entry.id))
-            .collect::<Vec<_>>()
+pub(crate) fn set_search_results(settings: &SettingsWindow, query: &str) {
+    let hits = search_entries(query)
+        .into_iter()
+        .map(|entry| SearchHit {
+            id: entry.id.into(),
+            title: entry.title.into(),
+            page: entry.page.into(),
+        })
+        .collect::<Vec<_>>();
+    settings.set_search_results(hits.as_slice().into());
+}
+
+fn set_feedback_status(settings: &SettingsWindow, text: &str, kind: &str, field: &str) {
+    settings.set_feedback_status(text.into());
+    settings.set_feedback_status_kind(kind.into());
+    settings.set_feedback_error_field(field.into());
+}
+
+// Returns the category only when the feedback is valid and a service can receive it.
+pub(crate) fn prepare_feedback(
+    settings: &SettingsWindow,
+    rating: i32,
+    category: &str,
+    message: &str,
+    email: &str,
+    service_available: bool,
+) -> Option<&'static str> {
+    match validate_feedback(rating, category, message, email) {
+        Err((field, text)) => {
+            set_feedback_status(settings, text, "error", field);
+            None
+        }
+        Ok(_) if !service_available => {
+            set_feedback_status(
+                settings,
+                "Your feedback looks complete, but no feedback service is connected in this build. Nothing was sent.",
+                "info",
+                "",
+            );
+            None
+        }
+        Ok(category) => Some(category),
+    }
+}
+
+fn validate_feedback(
+    rating: i32,
+    category: &str,
+    message: &str,
+    email: &str,
+) -> Result<&'static str, (&'static str, &'static str)> {
+    if !(1..=5).contains(&rating) {
+        return Err(("rating", "Choose a rating from 1 to 5."));
+    }
+    let category = match category {
+        "bug" => "bug",
+        "idea" => "idea",
+        "design" => "design",
+        "other" => "other",
+        _ => return Err(("category", "Choose a category.")),
     };
-    settings.set_search_results(results.as_slice().into());
+    if message.trim().chars().count() > 2000 {
+        return Err(("message", "Keep your message under 2,000 characters."));
+    }
+    let email = email.trim();
+    if !email.is_empty() && !is_plausible_email(email) {
+        return Err(("email", "Enter a valid email address, or leave it blank."));
+    }
+    Ok(category)
+}
+
+fn is_plausible_email(email: &str) -> bool {
+    if email.len() > 254 || email.chars().any(|c| c.is_whitespace() || c.is_control()) {
+        return false;
+    }
+    let Some((local, domain)) = email.split_once('@') else {
+        return false;
+    };
+    !local.is_empty()
+        && !domain.contains('@')
+        && domain.contains('.')
+        && !domain.starts_with('.')
+        && !domain.ends_with('.')
+        && !domain.contains("..")
 }
 
 fn valid_theme(value: &str) -> Option<&'static str> {
@@ -555,6 +690,7 @@ fn install_window_events(settings: &SettingsWindow, preferences: &Rc<RefCell<Pre
                             return slint::winit_030::EventResult::PreventDefault;
                         }
                         ShortcutAction::General => {
+                            settings.global::<NavState>().set_keyboard(false);
                             settings.set_search_query("".into());
                             settings.set_selected_page("General".into());
                             settings.set_focus_search_request(false);
@@ -585,6 +721,48 @@ fn monitor_identity(monitor: &winit::monitor::MonitorHandle) -> String {
     )
 }
 
+#[derive(Debug, Eq, PartialEq)]
+struct Placement {
+    width: u32,
+    height: u32,
+    x: i32,
+    y: i32,
+}
+
+// Sizes are logical; saved frames are already physical pixels.
+fn compute_placement(
+    origin: (i32, i32),
+    bounds: (u32, u32),
+    scale: f64,
+    saved: Option<&WindowFrame>,
+) -> Placement {
+    let scale = if scale.is_finite() && scale > 0.0 {
+        scale
+    } else {
+        1.0
+    };
+    let physical = |logical: f64| (logical * scale).round() as u32;
+    let (width, height) = saved.map_or((physical(960.0), physical(680.0)), |frame| {
+        (frame.width, frame.height)
+    });
+    let width = width.max(physical(760.0)).min(bounds.0.max(1));
+    let height = height.max(physical(520.0)).min(bounds.1.max(1));
+    let slack_x = bounds.0.saturating_sub(width) as i32;
+    let slack_y = bounds.1.saturating_sub(height) as i32;
+    let x = saved
+        .map_or(origin.0 + slack_x / 2, |frame| frame.x)
+        .clamp(origin.0, origin.0 + slack_x);
+    let y = saved
+        .map_or(origin.1 + slack_y / 2, |frame| frame.y)
+        .clamp(origin.1, origin.1 + slack_y);
+    Placement {
+        width,
+        height,
+        x,
+        y,
+    }
+}
+
 fn restore_window_geometry(settings: &SettingsWindow, preferences: &Preferences) {
     settings.window().with_winit_window(|window| {
         let monitors = window.available_monitors().collect::<Vec<_>>();
@@ -594,6 +772,7 @@ fn restore_window_geometry(settings: &SettingsWindow, preferences: &Preferences)
                 .find(|monitor| monitor_identity(monitor) == frame.monitor_id)
                 .cloned()
         });
+        // winit offers no safe pointer position before the window is mapped.
         let monitor = restored_monitor
             .or_else(|| window.current_monitor())
             .or_else(|| window.primary_monitor());
@@ -606,39 +785,21 @@ fn restore_window_geometry(settings: &SettingsWindow, preferences: &Preferences)
             .window_frame
             .as_ref()
             .filter(|frame| monitor_identity(&monitor) == frame.monitor_id);
-        let width = saved
-            .map_or(960, |frame| frame.width)
-            .clamp(1, bounds.width.max(1));
-        let height = saved
-            .map_or(680, |frame| frame.height)
-            .clamp(1, bounds.height.max(1));
-        let x = saved
-            .map_or(
-                origin.x + bounds.width.saturating_sub(width) as i32 / 2,
-                |frame| frame.x,
-            )
-            .clamp(
-                origin.x,
-                origin.x + bounds.width.saturating_sub(width) as i32,
-            );
-        let y = saved
-            .map_or(
-                origin.y + bounds.height.saturating_sub(height) as i32 / 2,
-                |frame| frame.y,
-            )
-            .clamp(
-                origin.y,
-                origin.y + bounds.height.saturating_sub(height) as i32,
-            );
+        let placement = compute_placement(
+            (origin.x, origin.y),
+            (bounds.width, bounds.height),
+            monitor.scale_factor(),
+            saved,
+        );
         settings
             .window()
-            .set_size(slint::PhysicalSize::new(width, height));
+            .set_size(slint::PhysicalSize::new(placement.width, placement.height));
         let wayland = cfg!(target_os = "linux")
             && std::env::var("XDG_SESSION_TYPE").is_ok_and(|session| session == "wayland");
         if !wayland {
             settings
                 .window()
-                .set_position(slint::PhysicalPosition::new(x, y));
+                .set_position(slint::PhysicalPosition::new(placement.x, placement.y));
         }
     });
 }
@@ -670,7 +831,159 @@ fn save_window_frame(settings: &SettingsWindow, preferences: &Rc<RefCell<Prefere
 
 #[cfg(test)]
 mod tests {
-    use super::{SettingsPage, ShortcutAction, shortcut_action, valid_page};
+    use super::{
+        Placement, SettingsPage, ShortcutAction, activity_metrics, compute_placement,
+        search_entries, shortcut_action, valid_page, validate_feedback,
+    };
+    use kadivox_storage::WindowFrame;
+
+    fn first_page(query: &str) -> Option<&'static str> {
+        search_entries(query).first().map(|entry| entry.page)
+    }
+
+    #[test]
+    fn search_routes_common_words_to_the_right_page() {
+        for (query, page) in [
+            ("dark", "Appearance"),
+            ("theme", "Appearance"),
+            ("motion", "Appearance"),
+            ("startup", "General"),
+            ("agent", "Agents"),
+            ("feedback", "Feedback"),
+            ("activity", "Activity"),
+            ("idle time", "Activity"),
+            ("privacy", "PrivacySecurity"),
+            ("  Version  ", "About"),
+        ] {
+            assert_eq!(first_page(query), Some(page), "{query}");
+        }
+        assert!(search_entries("").is_empty());
+        assert!(search_entries("zzzz-nothing").is_empty());
+    }
+
+    #[test]
+    fn every_search_entry_targets_a_known_page() {
+        for query in ["a", "e", "i", "o"] {
+            for entry in search_entries(query) {
+                assert!(valid_page(entry.page).is_some(), "{}", entry.id);
+            }
+        }
+    }
+
+    #[test]
+    fn feedback_validation_rejects_bad_input_and_accepts_good_input() {
+        assert_eq!(validate_feedback(0, "bug", "", "").unwrap_err().0, "rating");
+        assert_eq!(validate_feedback(6, "bug", "", "").unwrap_err().0, "rating");
+        assert_eq!(
+            validate_feedback(3, "nope", "", "").unwrap_err().0,
+            "category"
+        );
+        assert_eq!(
+            validate_feedback(3, "idea", &"x".repeat(2001), "")
+                .unwrap_err()
+                .0,
+            "message"
+        );
+        for email in [
+            "plain", "a@b", "@b.co", "a@@b.co", "a b@c.co", "a@.co", "a@b..co", "a@b.",
+        ] {
+            assert_eq!(
+                validate_feedback(4, "bug", "", email).unwrap_err().0,
+                "email",
+                "{email}"
+            );
+        }
+        assert_eq!(validate_feedback(5, "design", "Lovely", ""), Ok("design"));
+        assert_eq!(
+            validate_feedback(1, "other", "", " me@example.com "),
+            Ok("other")
+        );
+    }
+
+    #[test]
+    fn activity_never_reports_invented_numbers() {
+        let metrics = activity_metrics();
+        assert!(metrics.len() >= 9);
+        assert!(metrics.iter().all(|metric| !metric.available));
+        assert!(metrics.iter().all(|metric| metric.value.is_empty()));
+    }
+
+    fn frame(x: i32, y: i32, width: u32, height: u32) -> WindowFrame {
+        WindowFrame {
+            x,
+            y,
+            width,
+            height,
+            monitor_id: String::new(),
+        }
+    }
+
+    #[test]
+    fn placement_centers_on_the_chosen_monitor() {
+        let centered = |origin, bounds, scale| compute_placement(origin, bounds, scale, None);
+        assert_eq!(
+            centered((0, 0), (1366, 768), 1.0),
+            Placement {
+                width: 960,
+                height: 680,
+                x: 203,
+                y: 44
+            }
+        );
+        assert_eq!(
+            centered((0, 0), (1920, 1080), 1.0),
+            Placement {
+                width: 960,
+                height: 680,
+                x: 480,
+                y: 200
+            }
+        );
+        assert_eq!(
+            centered((-1920, 0), (1920, 1080), 1.0),
+            Placement {
+                width: 960,
+                height: 680,
+                x: -1440,
+                y: 200
+            }
+        );
+        assert_eq!(
+            centered((0, 0), (3840, 2160), 2.0),
+            Placement {
+                width: 1920,
+                height: 1360,
+                x: 960,
+                y: 400
+            }
+        );
+        assert_eq!(
+            centered((0, 0), (2560, 1440), 1.0),
+            Placement {
+                width: 960,
+                height: 680,
+                x: 800,
+                y: 380
+            }
+        );
+    }
+
+    #[test]
+    fn placement_keeps_settings_within_the_monitor_and_above_minimum() {
+        let small = compute_placement((0, 0), (800, 600), 1.0, None);
+        assert_eq!(
+            (small.width, small.height, small.x, small.y),
+            (800, 600, 0, 0)
+        );
+
+        let tiny_saved = frame(10, 10, 100, 100);
+        let restored = compute_placement((0, 0), (1920, 1080), 1.0, Some(&tiny_saved));
+        assert_eq!((restored.width, restored.height), (760, 520));
+
+        let off_screen = frame(5000, -300, 960, 680);
+        let recovered = compute_placement((0, 0), (1920, 1080), 1.0, Some(&off_screen));
+        assert_eq!((recovered.x, recovered.y), (960, 0));
+    }
 
     #[test]
     fn page_model_has_one_canonical_key_for_each_settings_page() {

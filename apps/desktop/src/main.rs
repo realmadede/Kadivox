@@ -1,4 +1,6 @@
 mod bootstrap;
+#[cfg(test)]
+mod headless_tests;
 mod lifecycle;
 mod platform;
 mod startup;
