@@ -310,7 +310,7 @@ pub(crate) fn run() -> Result<(), Box<dyn std::error::Error>> {
             save_window_frame(&settings, &preferences_for_restore);
         }
         if let Some(capsule) = capsule_weak_for_position.upgrade() {
-            position_capsule_top_center(&capsule);
+            crate::capsule_host::setup_capsule_host(&capsule);
         }
     });
 
@@ -904,24 +904,30 @@ fn save_window_frame(settings: &SettingsWindow, preferences: &Rc<RefCell<Prefere
     }
 }
 
-
-fn position_capsule_top_center(capsule: &crate::CapsuleWindow) {
-    capsule.window().with_winit_window(|window| {
-        let monitor = window
-            .current_monitor()
-            .or_else(|| window.primary_monitor());
-        if let Some(monitor) = monitor {
-            let position = monitor.position();
-            let size = monitor.size();
-            let width = (200.0_f64 * monitor.scale_factor()).round() as u32;
-            let x = position.x + (size.width.saturating_sub(width)) as i32 / 2;
-            let y = position.y + (16.0_f64 * monitor.scale_factor()).round() as i32;
-            window.set_outer_position(slint::winit_030::winit::dpi::PhysicalPosition::new(x, y));
-        }
-    });
-}
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn test_capsule_states_and_sizes() {
+        use crate::CapsuleWindow;
+        let capsule = CapsuleWindow::new().unwrap();
+
+        assert_eq!(capsule.get_state(), "off");
+        assert_eq!(capsule.get_size_mode(), "compact");
+
+        capsule.invoke_toggle_expanded();
+        assert_eq!(capsule.get_size_mode(), "expanded");
+
+        capsule.invoke_toggle_expanded();
+        assert_eq!(capsule.get_size_mode(), "compact");
+
+        capsule.set_state("active".into());
+        capsule.invoke_toggle_expanded();
+        assert_eq!(capsule.get_size_mode(), "expanded");
+
+        capsule.invoke_toggle_expanded();
+        assert_eq!(capsule.get_size_mode(), "active");
+    }
     use super::{
         Placement, SettingsPage, ShortcutAction, activity_metrics, compute_placement,
         search_entries, shortcut_action, valid_page, validate_feedback,

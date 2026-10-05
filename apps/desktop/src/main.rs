@@ -1,4 +1,5 @@
 mod bootstrap;
+mod capsule_host;
 #[cfg(test)]
 mod headless_tests;
 mod lifecycle;

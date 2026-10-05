@@ -4,38 +4,35 @@ component CapsuleButton inherits Rectangle {
     in property <string> text;
     callback clicked;
 
-    height: 28px;
-    border-radius: 8px;
+    height: 32px;
+    border-radius: DesignTokens.radius-small;
     background: touch.has-hover ? DesignTokens.surface-hover : transparent;
-    
+
     HorizontalLayout {
-        padding-left: 12px;
-        padding-right: 12px;
+        padding-left: DesignTokens.space-3;
+        padding-right: DesignTokens.space-3;
         alignment: start;
         Text {
             text: root.text;
             font-family: DesignTokens.font-family;
             font-size: 13px;
-            font-weight: 500;
+            font-weight: DesignTokens.weight-medium;
             color: DesignTokens.text-primary;
             vertical-alignment: center;
         }
     }
-    
+
     touch := TouchArea {
         clicked => { root.clicked() }
     }
 }
 
 export component CapsuleWindow inherits Window {
-    width: expanded ? 200px : 44px;
-    height: expanded ? (state == "off" ? 144px : 144px) : 44px;
-    always-on-top: true;
-    no-frame: true;
-    background: transparent;
+    // "off", "ready", "active", "paused", "waiting_approval", "asking_question", "error", "completed", "rate_limited"
+    in-out property <string> state: "off";
+    // "compact", "active", "expanded"
+    in-out property <string> size-mode: "compact";
 
-    in-out property <string> state: "off"; // "off", "ready", "active", "paused"
-    in-out property <bool> expanded: false;
     in property <string> system-appearance: "unknown";
     in property <string> theme-mode: "system";
     in property <bool> reduce-motion: false;
@@ -50,40 +47,51 @@ export component CapsuleWindow inherits Window {
         DesignTokens.reduce-motion = root.reduce-motion;
     }
 
-    callback toggle-expanded();
     callback action-start();
     callback action-pause();
     callback action-resume();
     callback action-settings();
     callback action-exit();
+    callback toggle-expanded();
 
     toggle-expanded => {
-        root.expanded = !root.expanded;
+        if (root.size-mode == "expanded") {
+            root.size-mode = root.state == "active" ? "active" : "compact";
+        } else {
+            root.size-mode = "expanded";
+        }
     }
+
+    always-on-top: true;
+    no-frame: true;
+    background: transparent;
+
+    width: root.size-mode == "expanded" ? 280px : root.size-mode == "active" ? 140px : 80px;
+    height: root.size-mode == "expanded" ? 240px : 32px;
 
     animate width, height { duration: DesignTokens.motion-normal; easing: ease-in-out; }
 
     Rectangle {
         width: 100%;
         height: 100%;
-        border-radius: 22px;
+        border-radius: 18px;
         background: DesignTokens.surface-elevated;
         border-width: 1px;
         border-color: DesignTokens.border;
         clip: true;
-        
-        drop-shadow-blur: 12px;
-        drop-shadow-color: DesignTokens.dark ? #00000080 : #00000020;
-        drop-shadow-offset-y: 4px;
-        
-        VerticalLayout {
-            padding: 8px;
-            spacing: 8px;
 
+        drop-shadow-blur: 16px;
+        drop-shadow-color: DesignTokens.dark ? #00000080 : #0000001a;
+        drop-shadow-offset-y: 6px;
+
+        VerticalLayout {
+            padding: DesignTokens.space-1;
+
+            // Top Bar
             HorizontalLayout {
                 height: 28px;
-                alignment: root.expanded ? start : center;
-                padding-left: root.expanded ? 8px : 0;
+                alignment: root.size-mode == "compact" ? center : start;
+                padding-left: root.size-mode == "compact" ? 0 : DesignTokens.space-2;
 
                 Rectangle {
                     width: 28px;
@@ -91,6 +99,8 @@ export component CapsuleWindow inherits Window {
                     border-radius: 14px;
                     background: root.state == "off" ? transparent :
                                 root.state == "paused" ? DesignTokens.surface-secondary :
+                                root.state == "error" ? DesignTokens.danger :
+                                root.state == "waiting_approval" ? DesignTokens.warning :
                                 DesignTokens.accent-soft;
 
                     Rectangle {
@@ -99,8 +109,9 @@ export component CapsuleWindow inherits Window {
                         border-radius: self.width / 2;
                         background: root.state == "off" ? DesignTokens.text-tertiary :
                                     root.state == "paused" ? DesignTokens.text-secondary :
+                                    root.state == "error" ? DesignTokens.surface-primary :
                                     DesignTokens.accent-strong;
-                        
+
                         animate width, height { duration: DesignTokens.motion-fast; }
                     }
 
@@ -108,26 +119,34 @@ export component CapsuleWindow inherits Window {
                         clicked => { root.toggle-expanded(); }
                     }
                 }
-                
-                if root.expanded: HorizontalLayout {
-                    padding-left: 8px;
+
+                if root.size-mode != "compact": HorizontalLayout {
+                    padding-left: DesignTokens.space-2;
                     Text {
                         text: root.state == "off" ? "Kadivox is off" :
                               root.state == "ready" ? "Kadivox is ready" :
                               root.state == "active" ? "Kadivox is active" :
-                              "Kadivox is paused";
+                              root.state == "paused" ? "Kadivox is paused" :
+                              root.state == "waiting_approval" ? "Kadivox needs approval" :
+                              root.state == "asking_question" ? "Kadivox has a question" :
+                              root.state == "error" ? "Kadivox encountered an error" :
+                              root.state == "completed" ? "Kadivox completed a task" :
+                              root.state == "rate_limited" ? "Kadivox is rate limited" :
+                              "Unknown State";
                         font-family: DesignTokens.font-family;
                         font-size: 13px;
-                        font-weight: 500;
+                        font-weight: DesignTokens.weight-medium;
                         color: DesignTokens.text-primary;
                         vertical-alignment: center;
                     }
                 }
             }
 
-            if root.expanded: VerticalLayout {
-                spacing: 2px;
-                
+            // Expanded content
+            if root.size-mode == "expanded": VerticalLayout {
+                spacing: DesignTokens.space-1;
+                padding-top: DesignTokens.space-2;
+
                 Rectangle {
                     height: 1px;
                     background: DesignTokens.divider;
@@ -136,24 +155,24 @@ export component CapsuleWindow inherits Window {
 
                 if root.state == "off": CapsuleButton {
                     text: "Start Kadivox";
-                    clicked => { root.action-start(); root.expanded = false; }
+                    clicked => { root.action-start(); }
                 }
                 if root.state == "active" || root.state == "ready": CapsuleButton {
                     text: "Pause";
-                    clicked => { root.action-pause(); root.expanded = false; }
+                    clicked => { root.action-pause(); }
                 }
                 if root.state == "paused": CapsuleButton {
                     text: "Resume";
-                    clicked => { root.action-resume(); root.expanded = false; }
+                    clicked => { root.action-resume(); }
                 }
-                
+
                 CapsuleButton {
                     text: "Settings";
-                    clicked => { root.action-settings(); root.expanded = false; }
+                    clicked => { root.action-settings(); root.size-mode = "compact"; }
                 }
                 CapsuleButton {
                     text: "Turn Off";
-                    clicked => { root.action-exit(); root.expanded = false; }
+                    clicked => { root.action-exit(); root.size-mode = "compact"; }
                 }
             }
         }
