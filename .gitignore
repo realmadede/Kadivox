@@ -1,32 +1,32 @@
-# Rust
-/target/
-**/target/
-
-# Node
-node_modules/
-web/landing/dist/
-web/landing/.wrangler/
-services/feedback-api/.wrangler/
-
-# IDE and OS files
-.idea/
-.vscode/
-*.swp
-.DS_Store
-Thumbs.db
-
-# Local environment and secrets
+# Secrets
 .env
 .env.*
 !.env.example
 *.pem
 *.key
+.dev.vars
+secrets/
 
-# Generated packages and local artifacts
-*.deb
-*.AppImage
-*.msi
-*.msix
-*.dmg
-/releases/checksums/*
-!/releases/checksums/README.md
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+
+# Node / web / cloud
+node_modules/
+.next/
+.open-next/
+.wrangler/
+dist/
+coverage/
+
+# Rust
+target/
+
+# Flutter / Dart
+.dart_tool/
+build/
+.flutter-plugins*
+*.iml

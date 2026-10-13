@@ -1,8 +1,8 @@
 # Changelog
 
-## Unreleased
+All meaningful changes are recorded here. Format loosely follows Keep a Changelog.
 
-- Established the initial Rust + Slint desktop shell and workspace boundaries.
-- Added a static TypeScript landing-page foundation.
-- Documented intended product, platform, architecture, and security scope.
-- No agent integrations, monitoring, sensitive capabilities, licensing, cloud APIs, or production packaging are implemented.
+## [Unreleased]
+
+### Added
+- Phase 00: repository structure, project documentation, conventions, roadmap, and first agent feasibility notes. No application code.

@@ -1,20 +1,16 @@
 # Contributing
 
-Kadivox is proprietary software under active development. Coordinate proposed contributions with the project maintainers before investing in substantial changes. Do not assume that a public repository means the source is open source or that a contribution is automatically accepted.
+Kadivox is proprietary (see [LICENSE](LICENSE)); contributions are by invitation until terms are finalized.
 
-## Development
-Use the stable Rust toolchain declared by `rust-toolchain.toml` and Node.js/npm for `web/landing`. Before proposing changes, run formatting, checks, tests, clippy, and the landing-page build when applicable. Keep changes narrow, document architectural decisions, and add tests for implemented behavior.
+## Conventions
 
-## Architectural Rules
-1. Do not bypass operating-system security boundaries.
-2. Do not add broad privileged APIs when a narrow capability is sufficient.
-3. Do not execute arbitrary agent-provided commands through Kadivox.
-4. Treat external input as untrusted.
-5. Keep platform-specific code behind platform interfaces.
-6. Keep UI separate from sensitive capabilities.
-7. Prefer local processing.
-8. Do not introduce cloud dependencies without an architectural reason.
-9. Do not add telemetry by default.
-10. Do not silently enable camera, cursor automation, or active monitoring.
-
-Do not commit credentials, signing keys, license keys, local `.env` files, or generated release artifacts. Security-sensitive changes should explain trust boundaries and failure behavior.
+- Read [AGENTS.md](AGENTS.md) and [tasks/CURRENT.md](tasks/CURRENT.md) first. Work only on the active phase.
+- Small, focused changes; one concern per pull request.
+- Keep component boundaries: `apps/web`, `apps/desktop`, `apps/mobile`, `services/cloud`, `packages/protocol`.
+- Languages: TypeScript (web, cloud), Rust (desktop), Dart/Flutter (mobile). Use each ecosystem's standard formatter and linter.
+- Add dependencies only with written justification in the PR.
+- No secrets in commits. Use `.env.example` for documented variables.
+- Commit messages: imperative, concise (e.g. `docs: clarify pairing recovery`).
+- Update docs and [CHANGELOG.md](CHANGELOG.md) with behavior or architecture changes; add an ADR in [docs/DECISIONS.md](docs/DECISIONS.md) for architectural decisions.
+- Tests are required per [docs/TESTING.md](docs/TESTING.md). Report real results only.
+- Security-sensitive changes require review against [SECURITY.md](SECURITY.md).

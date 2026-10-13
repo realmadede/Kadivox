@@ -1,0 +1,41 @@
+# Requirements
+
+All requirements are planned; none are implemented.
+
+## Functional
+
+- FR-1 Secure device pairing between mobile and an authorized desktop installation.
+- FR-2 Connected-computer status.
+- FR-3 Agent session monitoring (for supported agents only).
+- FR-4 Approve or deny agent permission requests.
+- FR-5 Respond to agent questions.
+- FR-6 Cancel supported agent work.
+- FR-7 Remote connectivity across networks.
+- FR-8 Mobile notifications.
+- FR-9 Linux keep-awake controls.
+- FR-10 Device revocation.
+- FR-11 Minimal local activity history on desktop.
+- FR-12 Website: OS-aware installer prioritization with manual platform override; unavailable installers never shown as downloads.
+- FR-13 Lifetime desktop licences with 25 free entitlements per OS (Linux, Windows, macOS), then verified payment; prices configurable via admin portal.
+- FR-14 Downloads tracked separately from entitlements.
+- FR-15 Admin portal with strong authentication and authorization.
+- FR-16 Mobile app free to download; no agent control until paired.
+
+## Nonfunctional
+
+- NFR-1 Users never share AI provider credentials with Kadivox.
+- NFR-2 Established security libraries only; no custom crypto.
+- NFR-3 Lightweight desktop background service.
+- NFR-4 Accessibility and reduced-motion support ([docs/DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.md)).
+- NFR-5 Portability: desktop OS-specific code isolated.
+- NFR-6 Minimal dependencies.
+- NFR-7 Ordinary users need no traditional account; purchases may need an email for receipts and recovery.
+- NFR-8 Real, honestly reported tests.
+
+## Future / out of scope
+
+Not to be built without explicit authorization: remote shell access, remote desktop streaming, general file browsing, cursor sharing, wellness reminders, desktop notch-like UI, arbitrary computer administration, unsupported agent integrations.
+
+## Unresolved
+
+See [docs/DECISIONS.md](docs/DECISIONS.md) (Open decisions).
