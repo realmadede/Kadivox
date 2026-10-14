@@ -62,7 +62,7 @@ export class DesktopSessionDO {
       auth = await authenticateTestToken(token, this.env.DB);
     } catch (err) {
       const code = err instanceof ProtocolError ? err.code : ProtocolErrorCode.AUTH_INVALID_CREDENTIALS;
-      const message = (err as Error).message;
+      const message = err instanceof Error ? err.message : String(err);
       return new Response(JSON.stringify({ error: code, message }), {
         status: 401,
         headers: { "Content-Type": "application/json" },
@@ -143,7 +143,13 @@ export class DesktopSessionDO {
     try {
       envelope = parseFrame(message);
     } catch (err) {
-      const protoErr = err as ProtocolError;
+      const protoErr =
+        err instanceof ProtocolError
+          ? err
+          : new ProtocolError(
+              ProtocolErrorCode.INVALID_MESSAGE,
+              err instanceof Error ? err.message : "Malformed message"
+            );
       this.sendError(ws, protoErr.code ?? ProtocolErrorCode.INVALID_MESSAGE, protoErr.message);
       if (protoErr.code === ProtocolErrorCode.UNSUPPORTED_VERSION) {
         ws.close(4400, "Unsupported protocol version");

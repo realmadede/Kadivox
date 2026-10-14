@@ -47,7 +47,7 @@ export default {
         auth = await authenticateTestToken(token, env.DB);
       } catch (err) {
         const code = err instanceof ProtocolError ? err.code : ProtocolErrorCode.AUTH_INVALID_CREDENTIALS;
-        const message = (err as Error).message;
+        const message = err instanceof Error ? err.message : String(err);
         return new Response(JSON.stringify({ error: code, message }), {
           status: 401,
           headers: { "Content-Type": "application/json" },
@@ -98,7 +98,8 @@ export default {
         );
       } catch (err) {
         const code = err instanceof ProtocolError ? err.code : ProtocolErrorCode.AUTH_INVALID_CREDENTIALS;
-        return new Response(JSON.stringify({ error: code, message: (err as Error).message }), {
+        const message = err instanceof Error ? err.message : String(err);
+        return new Response(JSON.stringify({ error: code, message }), {
           status: 401,
           headers: { "Content-Type": "application/json" },
         });
