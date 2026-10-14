@@ -21,6 +21,7 @@ node_modules/
 .wrangler/
 dist/
 coverage/
+*.tsbuildinfo
 
 # Rust
 target/

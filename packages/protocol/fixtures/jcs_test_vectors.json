@@ -1,0 +1,90 @@
+{
+  "description": "RFC 8785 JSON Canonicalization Scheme (JCS) and Action Digest Interoperability Vectors",
+  "jcs_vectors": [
+    {
+      "name": "basic_key_sorting",
+      "input": {
+        "b": "second",
+        "a": "first",
+        "c": "third"
+      },
+      "expected_canonical": "{\"a\":\"first\",\"b\":\"second\",\"c\":\"third\"}"
+    },
+    {
+      "name": "nested_objects_and_arrays",
+      "input": {
+        "z": [3, 2, 1],
+        "a": {
+          "y": true,
+          "x": null,
+          "w": 42
+        }
+      },
+      "expected_canonical": "{\"a\":{\"w\":42,\"x\":null,\"y\":true},\"z\":[3,2,1]}"
+    },
+    {
+      "name": "utf16_code_unit_sorting",
+      "input": {
+        "\u00e9": "accent",
+        "e": "latin_e",
+        "\u00e8": "grave"
+      },
+      "expected_canonical": "{\"e\":\"latin_e\",\"\u00e8\":\"grave\",\"\u00e9\":\"accent\"}"
+    }
+  ],
+  "action_digest_vectors": [
+    {
+      "name": "standard_bash_command",
+      "action": {
+        "tool_name": "Bash",
+        "tool_input": {
+          "command": "npm run test:unit",
+          "description": "Run test suite"
+        },
+        "cwd": "/home/developer/project"
+      },
+      "expected_canonical": "{\"cwd\":\"/home/developer/project\",\"tool_input\":{\"command\":\"npm run test:unit\",\"description\":\"Run test suite\"},\"tool_name\":\"Bash\"}",
+      "expected_sha256": "3813432bcc2df9f72f7dd1b700e2141ec959a567f6e3555401baf47d71cbc0e2"
+    },
+    {
+      "name": "bash_reversed_key_order",
+      "action": {
+        "tool_name": "Bash",
+        "tool_input": {
+          "description": "Run test suite",
+          "command": "npm run test:unit"
+        },
+        "cwd": "/home/developer/project"
+      },
+      "expected_canonical": "{\"cwd\":\"/home/developer/project\",\"tool_input\":{\"command\":\"npm run test:unit\",\"description\":\"Run test suite\"},\"tool_name\":\"Bash\"}",
+      "expected_sha256": "3813432bcc2df9f72f7dd1b700e2141ec959a567f6e3555401baf47d71cbc0e2"
+    },
+    {
+      "name": "different_cwd_isolation",
+      "action": {
+        "tool_name": "Bash",
+        "tool_input": {
+          "command": "npm run test:unit",
+          "description": "Run test suite"
+        },
+        "cwd": "/different/path"
+      },
+      "expected_canonical": "{\"cwd\":\"/different/path\",\"tool_input\":{\"command\":\"npm run test:unit\",\"description\":\"Run test suite\"},\"tool_name\":\"Bash\"}",
+      "expected_sha256": "00a3f8b97499290db5e9d47fac8eeadb4a68b7c221af0a7cc2632beda74761d9"
+    },
+    {
+      "name": "file_edit_tool",
+      "action": {
+        "tool_name": "FileEdit",
+        "tool_input": {
+          "file_path": "src/main.rs",
+          "old_string": "println!(\"old\");",
+          "new_string": "println!(\"new\");"
+        },
+        "cwd": "/home/developer/repo"
+      },
+      "expected_canonical": "{\"cwd\":\"/home/developer/repo\",\"tool_input\":{\"file_path\":\"src/main.rs\",\"new_string\":\"println!(\\\"new\\\");\",\"old_string\":\"println!(\\\"old\\\");\"},\"tool_name\":\"FileEdit\"}",
+      "expected_sha256": "392a55a99bef20d956f3d6d836998225a56fcb78f621ca09e1e37fd7b254ceaa"
+    }
+  ]
+}

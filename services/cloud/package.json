@@ -1,0 +1,24 @@
+{
+  "name": "@kadivox/cloud",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Kadivox Cloud Relay and Durable Object session service",
+  "type": "module",
+  "main": "./src/index.ts",
+  "scripts": {
+    "dev": "wrangler dev",
+    "build": "tsc --noEmit",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "lint": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@kadivox/protocol": "*"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20250224.0",
+    "typescript": "^5.8.2",
+    "vitest": "^3.0.9",
+    "wrangler": "^4.151.0"
+  }
+}
