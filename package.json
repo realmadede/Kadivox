@@ -2,7 +2,7 @@
   "name": "kadivox",
   "version": "0.1.0",
   "private": true,
-  "description": "Kadivox - Mobile-first companion for local AI coding agents",
+  "description": "Mobile-first companion system for securely monitoring and remotely approving local AI coding agents across networks.",
   "workspaces": [
     "packages/*",
     "services/*"

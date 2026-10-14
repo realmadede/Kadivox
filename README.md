@@ -1,22 +1,20 @@
 # Kadivox
 
-Kadivox is a mobile-first companion system for controlling **supported** AI coding agents running on your own computer. Approve or deny permission requests, answer agent questions, monitor sessions and cancel work from your phone, across networks.
+Kadivox is a mobile-first companion system for securely monitoring and remotely approving local AI coding agents across networks. Approve or deny permission requests, answer agent questions, monitor sessions, and cancel work from your phone without exposing credentials or executing remote shells.
 
 Kadivox does not run or host AI models and never asks for your AI provider credentials.
 
-> **Status: Phase 00 — documentation and foundation only.** No application code exists yet. Nothing described here is implemented. See [tasks/CURRENT.md](tasks/CURRENT.md).
-
-> This is a fresh implementation. The earlier Kadivox desktop architecture is discontinued and is not being migrated.
+> **Status: Phase 05 (Flutter Mobile Core) Complete.** Desktop Rust daemon, Cloudflare Durable Object relay, and Flutter mobile client implemented and verified across 90 automated tests and real Claude Code CLI sessions. Preparing for Phase 06 (Cryptographic Device Pairing & Production Authorization). See [tasks/CURRENT.md](tasks/CURRENT.md).
 
 ## Components
 
 | Component | Path | Tech | Role |
 |---|---|---|---|
-| Website | `apps/web` | Next.js, TypeScript | Public site, downloads, purchase, admin portal |
-| Desktop companion | `apps/desktop` | Rust (Linux first) | Local agent integrations, background service, minimal onboarding UI |
-| Mobile app | `apps/mobile` | Flutter (Android, iOS) | Primary remote-control interface |
-| Cloud backend | `services/cloud` | Cloudflare Workers, Durable Objects, D1, R2 | Connectivity, licensing, installers |
-| Protocol | `packages/protocol` | TBD (Phase 01+) | Shared message definitions |
+| Desktop core | `apps/desktop` | Rust (Linux first) | Background service daemon, local agent hooks, fail-closed approval FSM, Axum loopback |
+| Mobile app | `apps/mobile` | Flutter (Android, iOS) | Companion remote-control interface, Material 3 design, reactive approvals |
+| Cloud relay | `services/cloud` | Cloudflare Workers, Durable Objects, D1 | WebSocket hibernation relay, tenant isolation, session routing |
+| Protocol contracts | `packages/protocol` | TypeScript, Zod | Kadivox Protocol v1 contracts, 64 KiB framing, RFC 8785 canonical action digests |
+| Website | `apps/web` | Next.js, TypeScript | Public site, downloads, admin portal (Phase 08) |
 
 See [ARCHITECTURE.md](ARCHITECTURE.md), [REQUIREMENTS.md](REQUIREMENTS.md), [SECURITY.md](SECURITY.md) and the [docs/](docs) folder.
 
