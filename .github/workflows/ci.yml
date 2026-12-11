@@ -1,5 +1,12 @@
 name: CI
 
+env:
+  # Pinned to the toolchain used to resolve apps/mobile/pubspec.lock (Dart >= 3.11)
+  FLUTTER_VERSION: "3.47.7"
+
+permissions:
+  contents: read
+
 on:
   push:
     branches: [main]
@@ -13,10 +20,10 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: "npm"
@@ -38,7 +45,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@stable
@@ -54,13 +61,17 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
           channel: "stable"
+          flutter-version: ${{ env.FLUTTER_VERSION }}
           cache: true
+
+      - name: Show toolchain versions
+        run: flutter --version
 
       - name: Install dependencies
         run: flutter pub get

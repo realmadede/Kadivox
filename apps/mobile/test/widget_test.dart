@@ -56,6 +56,9 @@ void main() {
       expect(find.text('Desktop Connection'), findsOneWidget);
       expect(find.text('Installation ID: inst_A'), findsOneWidget);
       expect(find.byKey(const Key('view_sessions_button')), findsOneWidget);
+
+      // Dispose the screen so its WebSocket client cancels any pending reconnect timers
+      await tester.pumpWidget(const SizedBox.shrink());
     });
 
     testWidgets('Sessions screen renders empty state when no active sessions', (tester) async {
