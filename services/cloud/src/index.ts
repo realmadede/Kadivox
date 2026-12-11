@@ -7,7 +7,7 @@ import { ProtocolError, ProtocolErrorCode, PROTOCOL_VERSION } from "@kadivox/pro
 export { DesktopSessionDO };
 
 export default {
-  async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+  async fetch(request: Request, env: Env, _ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
 
     // 1. Health & Diagnostic Check
@@ -44,7 +44,7 @@ export default {
 
       let auth;
       try {
-        auth = await authenticateTestToken(token, env.DB);
+        auth = await authenticateTestToken(token, env.DB, env);
       } catch (err) {
         const code = err instanceof ProtocolError ? err.code : ProtocolErrorCode.AUTH_INVALID_CREDENTIALS;
         const message = err instanceof Error ? err.message : String(err);
@@ -71,9 +71,12 @@ export default {
       }
 
       // Pre-validate that only an authenticated desktop installation can request rendezvous tickets
-      const token = request.headers.get("X-Auth-Token") ?? url.searchParams.get("token");
+      const token =
+        request.headers.get("X-Auth-Token") ??
+        request.headers.get("Authorization")?.replace(/^Bearer\s+/i, "") ??
+        url.searchParams.get("token");
       try {
-        const auth = await authenticateTestToken(token, env.DB);
+        const auth = await authenticateTestToken(token, env.DB, env);
         if (auth.role !== "desktop") {
           return new Response(
             JSON.stringify({

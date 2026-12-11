@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
 import '../protocol/models.dart';
+import '../transport/connection_state.dart';
 import '../transport/websocket_client.dart';
 
 enum ApprovalUiStatus {
@@ -59,18 +60,28 @@ class ApprovalState extends ChangeNotifier {
   final KadivoxWebSocketClient wsClient;
   final Map<String, ApprovalItem> _items = {};
   Timer? _ticker;
+  StreamSubscription<RelayConnectionState>? _connSubscription;
 
   ApprovalState({required this.wsClient}) {
     // Start 1-second ticker for UI expiration countdown
     _ticker = Timer.periodic(const Duration(seconds: 1), _onTick);
+    _connSubscription = wsClient.stateStream.listen(_onConnectionStateChanged);
   }
 
-  List<ApprovalItem> get items => _items.values.toList();
-  List<ApprovalItem> get pendingItems =>
-      _items.values.where((item) => item.status == ApprovalUiStatus.pending && !item.isExpired).toList();
+  List<ApprovalItem> get pendingItems => _items.values
+      .where((item) => item.status == ApprovalUiStatus.pending && !item.isExpired)
+      .toList();
   int get pendingCount => pendingItems.length;
 
   ApprovalItem? getItem(String requestId) => _items[requestId];
+
+  void _onConnectionStateChanged(RelayConnectionState connState) {
+    if (connState.status == ConnectionStatus.disconnected ||
+        connState.status == ConnectionStatus.reconnecting ||
+        connState.status == ConnectionStatus.error) {
+      handleTransportInterrupted();
+    }
+  }
 
   void _onTick(Timer timer) {
     var changed = false;
@@ -95,6 +106,63 @@ class ApprovalState extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Transitions any in-flight submitting decisions to `unknown` ("Outcome Unknown")
+  /// per ADR-013 when transport connectivity is lost before confirmation arrives.
+  void handleTransportInterrupted() {
+    var changed = false;
+    for (final item in _items.values) {
+      if (item.status == ApprovalUiStatus.submitting) {
+        item.isSubmitting = false;
+        item.status = ApprovalUiStatus.unknown;
+        changed = true;
+      }
+    }
+    if (changed) {
+      notifyListeners();
+    }
+  }
+
+  /// Transitions active items appropriately when the desktop daemon disconnects.
+  void handleDesktopOffline() {
+    var changed = false;
+    for (final item in _items.values) {
+      if (item.status == ApprovalUiStatus.submitting) {
+        item.isSubmitting = false;
+        item.status = ApprovalUiStatus.unknown;
+        changed = true;
+      } else if (item.status == ApprovalUiStatus.pending) {
+        item.status = ApprovalUiStatus.interrupted;
+        changed = true;
+      }
+    }
+    if (changed) {
+      notifyListeners();
+    }
+  }
+
+  /// Reconciles protocol `error.response` frames correlated with an approval request.
+  void handleErrorResponse(String code, String message, String? correlationId) {
+    if (correlationId == null) return;
+    final item = _items[correlationId];
+    if (item == null || item.status != ApprovalUiStatus.submitting) {
+      return;
+    }
+
+    item.isSubmitting = false;
+    switch (code) {
+      case 'REQUEST_EXPIRED':
+        item.status = ApprovalUiStatus.expired;
+        break;
+      case 'ACTION_TRUNCATED_BLOCKED':
+      case 'DIGEST_MISMATCH':
+        item.status = ApprovalUiStatus.denied;
+        break;
+      default:
+        item.status = ApprovalUiStatus.unknown;
+    }
+    notifyListeners();
+  }
+
   /// Submits an explicit user decision (allow or deny).
   Future<void> submitDecision({
     required String requestId,
@@ -107,12 +175,16 @@ class ApprovalState extends ChangeNotifier {
     }
 
     if (!item.canDecide) {
-      throw StateError('Request is not in a decidable state (status: ${item.status}, expired: ${item.isExpired})');
+      throw StateError(
+        'Request is not in a decidable state (status: ${item.status}, expired: ${item.isExpired})',
+      );
     }
 
     // Safety check: prohibit remote allow if action was truncated
     if (decision == 'allow' && !item.request.canSafelyApproveRemotely) {
-      throw StateError('Cannot safely approve this action remotely. Truncated command must be reviewed on desktop.');
+      throw StateError(
+        'Cannot safely approve this action remotely. Truncated command must be reviewed on desktop.',
+      );
     }
 
     // Single-use guard: lock submission
@@ -173,14 +245,10 @@ class ApprovalState extends ChangeNotifier {
     notifyListeners();
   }
 
-  void clear() {
-    _items.clear();
-    notifyListeners();
-  }
-
   @override
   void dispose() {
     _ticker?.cancel();
+    _connSubscription?.cancel();
     super.dispose();
   }
 }

@@ -6,7 +6,7 @@
 Previous desktop architecture discontinued; no migration. *Tradeoff:* lost reuse, clean foundation.
 
 ### ADR-002 Website: Next.js + TypeScript, Cloudflare-compatible
-Single framework for marketing and admin. *Tradeoff:* Cloudflare adapter constraints must be verified in Phase 07.
+Single framework for the public open-source site, documentation, and OS-aware release downloads. *Tradeoff:* Cloudflare adapter constraints must be verified in Phase 08.
 
 ### ADR-003 Desktop: Rust, Linux first
 Small, lightweight, portable background service. *Tradeoff:* UI for minimal onboarding must be chosen later (OD-6).
@@ -17,14 +17,14 @@ One codebase for Android and iOS. *Tradeoff:* platform channels for push/secure 
 ### ADR-005 Cloud: Workers, Durable Objects, D1, R2
 Durable Objects are the live-connection mechanism using WebSocket Hibernation. D1 for structured data, R2 for installers.
 
-### ADR-006 Lifetime licences, per-OS free allocation of 25
-Allocations are independent for Linux, Windows, macOS. Prices configurable by admin; never hardcoded. Downloads are tracked separately from entitlements.
+### ADR-006 Lifetime licences, per-OS free allocation of 25 *(Superseded by ADR-019)*
+Originally proposed per-OS commercial lifetime entitlements; retired in favor of 100% free and open-source MIT distribution (`ADR-019`).
 
 ### ADR-007 Standard cryptography only
 Use established primitives and libraries (Ed25519, X25519, HKDF-SHA256, ChaCha20-Poly1305, TLS 1.3). No custom crypto protocols.
 
-### ADR-008 No traditional user accounts
-Pairing-based identity; email only for paid purchases. Admin has strong-auth accounts.
+### ADR-008 Accountless pairing-based identity
+Pairing-based cryptographic identity with zero user accounts, zero email collection, and zero registration barriers (commercial purchase/admin exceptions superseded by `ADR-019`).
 
 ### ADR-009 Scope exclusions
 No remote shell, desktop streaming, file browsing, cursor sharing, wellness reminders, notch UI, arbitrary administration, unsupported agents.
@@ -62,22 +62,28 @@ Control decisions are cryptographically signed on the mobile device and verified
 ### ADR-017 Truncation Concealment Protection Policy
 To prevent blind approval of concealed malicious commands, if an action preview is truncated (`is_truncated: true`), the mobile UI must display a prominent warning banner. For shell commands (`Bash`), remote one-tap approvals for truncated inputs are prohibited by default, requiring the user to inspect and authorize the command directly in the desktop terminal.
 
+### ADR-018 UI Craft & Component Strategy (`heydamir/unslop` & `0kzh/glisse`)
+Adopt `heydamir/unslop`'s structured design-redline methodology (audit and ordered passes across spacing, color tokens, icons, copy, typography, layout, details, and reduced-motion-safe motion; CC BY 4.0 attribution to Damir Sokolovsky) as a zero-runtime-dependency quality gate across user-facing surfaces (`apps/mobile` and `apps/web`), never enabling external AI image-generation keys inside the repository. For `apps/web` (Phase 08 Next.js public website), adopt `0kzh/glisse` (MIT) strictly inside client-island focal controls (OS-aware download capsule and platform switcher) paired with WCAG AA contrast and `prefers-reduced-motion` / `prefers-reduced-transparency` fallbacks (`NFR-4`). Keep `glisse` out of `apps/desktop`, `apps/mobile`, `services/cloud`, and `packages/protocol` to preserve strict component and dependency boundaries.
+
+### ADR-019 100% Free & Open Source under the MIT License (Model B)
+Release the entire Kadivox monorepo (`apps/desktop`, `apps/mobile`, `apps/web`, `services/cloud`, `packages/protocol`) as free and open-source software under the **MIT License**. Retire commercial desktop licensing, 25-per-OS free entitlement caps, payment checkout webhooks, licence recovery tokens, and the pricing admin portal (superseding `ADR-006`, `FR-15`, `OD-1`, `OD-4`, `OD-7`, and `OD-10`, and resolving `OD-8`). *Rationale:* Maximum developer trust and auditability for workstation security software, zero self-hosting friction, and simpler serverless cloud surface.
+
 ---
 
 ## Open Decisions
 
 | ID | Question | Status | Recommended Option | Evidence Needed to Resolve |
 |---|---|---|---|---|
-| **OD-1** | Licence activation limit (devices per entitlement). | **Open** | 2–3 active concurrent desktop installations per lifetime entitlement. | Community feedback and abuse pattern data. |
+| **OD-1** | Licence activation limit (devices per entitlement). | **Retired (`ADR-019`)** | Superseded by 100% free & open-source MIT model. | N/A |
 | **OD-2** | First supported agent interface. | **Resolved** | Resolved by ADR-010 (Claude Code Lifecycle HTTP Hooks). | N/A |
 | **OD-3** | End-to-end payload encryption of relay messages (confidentiality) vs. TLS-only relay transport. | **Open** | Evaluate noise protocol / ChaCha20-Poly1305 envelope encryption if cloud relay payload confidentiality is required; currently Ed25519 provides authenticity/integrity while confidentiality relies on TLS terminating at Cloudflare edge. | Security review and mobile battery/latency overhead evaluation. |
-| **OD-4** | Payment provider & chargeback policy. | **Open** | Stripe Checkout or Lemon Squeezy (Merchant of Record). | Merchant fees, VAT/tax compliance overhead, and Cloudflare Worker SDK compatibility. |
+| **OD-4** | Payment provider & chargeback policy. | **Retired (`ADR-019`)** | Superseded by 100% free & open-source MIT model. | N/A |
 | **OD-5** | Push notification mechanism and payload privacy. | **Resolved** | Resolved by ADR-014 (FCM/APNs as unauthenticated wakeup triggers). | N/A |
-| **OD-6** | Desktop onboarding UI technology. | **Open** | Minimal Rust webview (e.g. `tao`/`wry`) or lightweight local browser tab (`http://127.0.0.1:<port>/onboard`). | Binary footprint and Linux packaging dependencies (WebKitGTK dependencies on minimal distros). |
-| **OD-7** | Admin authentication method. | **Open** | Cloudflare Access with Passkeys (FIDO2 / WebAuthn). | Security review and Cloudflare zero-trust pricing tier verification. |
-| **OD-8** | Final legal terms, copyright holder, privacy policy. | **Open** | Proprietary EULA with GDPR-compliant minimal telemetry. | Professional legal review prior to commercial launch. |
+| **OD-6** | Desktop onboarding UI technology. | **Open** | Minimal local browser tab (`http://127.0.0.1:<port>/onboard`) + CLI QR output, or Rust webview (`tao`/`wry`). | Binary footprint and Linux packaging dependencies (WebKitGTK dependencies on minimal distros). |
+| **OD-7** | Admin authentication method. | **Retired (`ADR-019`)** | Commercial pricing admin portal removed under Model B. | N/A |
+| **OD-8** | Final legal terms, copyright holder, privacy policy. | **Resolved (`ADR-019`)** | MIT License (`Copyright (c) 2026 Kadivox Contributors`), 100% free and open source. | N/A |
 | **OD-9** | Installer formats, signing, and auto-update policy. | **Open** | Linux: AppImage + standalone tarball + `.deb`; Minisign signatures. | Testing across Ubuntu, Fedora, and Arch. |
-| **OD-10** | Licence recovery process without traditional user accounts. | **Open** | Cryptographic recovery token issued at purchase + email-based magic link re-issue. | Fraud risk assessment and chargeback prevention rules. |
+| **OD-10** | Licence recovery process without traditional user accounts. | **Retired (`ADR-019`)** | Superseded by 100% free & open-source MIT model (no entitlements required). | N/A |
 | **OD-11** | Brand font licensing for Golos Text. | **Open** | Self-hosted SIL Open Font License Golos Text. | Verification of font asset licensing in repository. |
 | **OD-12** | Handling agent questions (`AskUserQuestion`) when terminal is active vs unattended. | **Open** | 6-second grace period before mobile notification (aligns with Claude Code `permission_prompt` idle delay). | User testing of dual-screen race conditions in Phase 04. |
 | **OD-13** | Empirical verification of Claude Code abrupt TCP connection reset behavior under `onFailure: "block"`. | **Resolved** | Verified in Phase 02.2 Live Verification. Claude Code v2.1.295+ (tested on v2.1.299) guarantees fail-closed blocking upon socket hangup, connection reset, HTTP error, or hook timeout under `onFailure: "block"`. | Live test results (TEST-05, TEST-06, TEST-07). |

@@ -1,17 +1,15 @@
-# Licensing (proposed)
+# Licensing & Open-Source Governance
 
-- Lifetime desktop licences.
-- First 25 free lifetime entitlements, independently for Linux, Windows, macOS.
-- After allocation exhaustion, entitlements require **verified** payment (provider-confirmed server-side; never trust the client).
-- Prices configurable in the admin portal; none hardcoded in code or docs.
-- Downloads and entitlements tracked separately; one download is not one user.
-- Mobile app is free; control requires pairing with an authorized desktop.
-- Free allocation claims must be atomic and auditable.
+> **Status:** Active (`ADR-019` — Model B: 100% Free & Open Source under the MIT License).
 
-## Unresolved
+## 1. Repository License
 
-- Activation limit per entitlement (OD-1) — not defined.
-- Payment provider, refunds, taxes (OD-4).
-- Recovery without accounts (OD-10).
-- Abuse prevention for free claims.
-- Final legal terms (OD-8).
+- All Kadivox source code (`apps/desktop`, `apps/mobile`, `apps/web`, `services/cloud`, `packages/protocol`, and documentation) is free and open-source software released under the **MIT License** ([LICENSE](../LICENSE)).
+- There are **no paid desktop licences, entitlement paywalls, activation caps, or checkout requirements**.
+- Developers may install official signed releases, audit and compile every component from source, or self-host their own Cloudflare Workers + Durable Objects + D1 relay instance.
+- Mobile and desktop applications require zero user accounts; agent control requires cryptographic pairing with an authorized workstation ([PAIRING.md](PAIRING.md)).
+
+## 2. Third-Party Open-Source Attribution (`ADR-018`)
+
+- **`0kzh/glisse` (MIT License):** Adopted for focal interactive controls in `apps/web` (Phase 08). Preserve upstream MIT copyright notice in `apps/web` dependencies.
+- **`heydamir/unslop` (CC BY 4.0):** Design-redline review methodology by Damir Sokolovsky (`https://github.com/heydamir/unslop`), licensed under Creative Commons Attribution 4.0 International. Attribution is maintained in [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md) and here whenever its methodology or skill material is referenced or adapted.

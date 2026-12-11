@@ -1,6 +1,7 @@
 {
   "name": "@kadivox/protocol",
   "version": "0.1.0",
+  "license": "MIT",
   "private": true,
   "description": "Kadivox Protocol v1 message contracts and runtime validation",
   "type": "module",

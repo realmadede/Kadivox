@@ -1,6 +1,7 @@
 {
   "name": "@kadivox/cloud",
   "version": "0.1.0",
+  "license": "MIT",
   "private": true,
   "description": "Kadivox Cloud Relay and Durable Object session service",
   "type": "module",

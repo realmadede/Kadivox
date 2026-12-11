@@ -12,8 +12,6 @@ class DesktopState extends ChangeNotifier {
   DesktopPresence? get presence => _presence;
   bool get isOnline => _presence?.isOnline ?? false;
   String get hostname => _presence?.hostname ?? 'Workstation ($installationId)';
-  bool get keepAwakeEnabled => _presence?.keepAwakeEnabled ?? false;
-  int get activeAgentSessions => _presence?.activeAgentSessions ?? 0;
   int? get lastSeenTs => _lastSeenTs;
 
   void updatePresence(DesktopPresence presence) {

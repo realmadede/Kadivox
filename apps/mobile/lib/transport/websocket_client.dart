@@ -16,19 +16,20 @@ typedef DesktopPresenceCallback = void Function(DesktopPresence presence);
 typedef SessionUpdateCallback = void Function(SessionUpdate session);
 typedef ApprovalRequestCallback = void Function(ApprovalRequestPayload request);
 typedef ApprovalResolvedCallback = void Function(ApprovalResolvedPayload resolved);
-typedef ErrorResponseCallback = void Function(String code, String message, String? requestId);
+typedef ErrorResponseCallback = void Function(String code, String message, String? correlationId);
 
 /// Production-ready WebSocket Transport client for Kadivox Mobile.
 ///
 /// Implements Kadivox Protocol v1 contracts, handshake negotiation,
-/// authenticated headers, bounded frames, and exponential backoff reconnection.
+/// authenticated headers, bounded frames, in-place endpoint switching,
+/// and exponential backoff reconnection.
 class KadivoxWebSocketClient {
   final AuthProvider authProvider;
-  final String wsUrl;
+  String _wsUrl;
   final _uuid = const Uuid();
 
   WebSocketChannel? _channel;
-  StreamSubscription? _subscription;
+  StreamSubscription<dynamic>? _subscription;
   Timer? _reconnectTimer;
 
   bool _isDisposed = false;
@@ -47,9 +48,10 @@ class KadivoxWebSocketClient {
 
   KadivoxWebSocketClient({
     required this.authProvider,
-    required this.wsUrl,
-  });
+    required String wsUrl,
+  }) : _wsUrl = wsUrl;
 
+  String get wsUrl => _wsUrl;
   RelayConnectionState get state => _state;
   Stream<RelayConnectionState> get stateStream => _stateController.stream;
 
@@ -60,10 +62,27 @@ class KadivoxWebSocketClient {
     }
   }
 
+  /// Updates the relay endpoint URL and reconnects in place without dropping
+  /// registered protocol callbacks, stream subscribers, or ApprovalState bindings.
+  Future<void> reconnectWithUrl(String newWsUrl) async {
+    if (_isDisposed) return;
+    _wsUrl = newWsUrl;
+    _manualDisconnect = true;
+    _reconnectTimer?.cancel();
+    await _subscription?.cancel();
+    _subscription = null;
+    await _channel?.sink.close();
+    _channel = null;
+    _reconnectAttempts = 0;
+    _updateState(const RelayConnectionState(status: ConnectionStatus.disconnected));
+    await connect();
+  }
+
   /// Initiates connection to the cloud relay.
   Future<void> connect() async {
     if (_isDisposed) return;
     _manualDisconnect = false;
+    _reconnectTimer?.cancel();
 
     _updateState(_state.copyWith(
       status: _reconnectAttempts > 0 ? ConnectionStatus.reconnecting : ConnectionStatus.connecting,
@@ -73,13 +92,15 @@ class KadivoxWebSocketClient {
 
     try {
       final headers = authProvider.getAuthHeaders();
-      final uri = Uri.parse(wsUrl);
+      final uri = Uri.parse(_wsUrl);
 
       // Use IOWebSocketChannel to support custom headers on mobile platforms
       _channel = IOWebSocketChannel.connect(
         uri,
         headers: headers,
-        pingInterval: const Duration(seconds: ProtocolConstants.defaultHeartbeatIntervalMs ~/ 1000),
+        pingInterval: const Duration(
+          seconds: ProtocolConstants.defaultHeartbeatIntervalMs ~/ 1000,
+        ),
       );
 
       _subscription = _channel!.stream.listen(
@@ -154,11 +175,14 @@ class KadivoxWebSocketClient {
           break;
 
         case 'error.response':
-          final code = envelope.payload['code'] as String? ?? ProtocolErrorCode.internalError;
+          final code =
+              envelope.payload['code'] as String? ?? ProtocolErrorCode.internalError;
           final message = envelope.payload['message'] as String? ?? 'Relay error';
-          final reqId = envelope.payload['request_id'] as String?;
+          final correlationId =
+              (envelope.payload['correlation_id'] ?? envelope.payload['request_id'])
+                  as String?;
           if (onErrorResponse != null) {
-            onErrorResponse!(code, message, reqId);
+            onErrorResponse!(code, message, correlationId);
           }
           break;
 
@@ -168,6 +192,19 @@ class KadivoxWebSocketClient {
     } catch (e) {
       debugPrint('Failed to parse incoming frame: $e');
     }
+  }
+
+  /// Exposed strictly for unit testing frame routing without live network sockets.
+  @visibleForTesting
+  void handleRawFrameForTest(String rawFrame) {
+    _onMessage(rawFrame);
+  }
+
+  /// Exposed strictly for unit testing transport disconnection transitions.
+  @visibleForTesting
+  void simulateDisconnectionForTest([String? errorMessage]) {
+    _manualDisconnect = true;
+    _handleDisconnection(errorMessage);
   }
 
   void _handleHandshakeWelcome(KadivoxEnvelope welcome) {
@@ -264,7 +301,7 @@ class KadivoxWebSocketClient {
       from: authProvider.deviceId,
       to: authProvider.targetInstallationId,
       payload: decisionPayload.toJson(),
-      sig: 'dev_test_sig', // In Phase 05, synthetic signature; Phase 06 adds Ed25519
+      sig: 'dev_test_sig', // Phase 06 replaces with hardware-backed Ed25519 signature
     );
 
     sendEnvelope(envelope);
@@ -275,6 +312,7 @@ class KadivoxWebSocketClient {
     _manualDisconnect = true;
     _reconnectTimer?.cancel();
     _subscription?.cancel();
+    _subscription = null;
     _channel?.sink.close();
     _channel = null;
     _updateState(const RelayConnectionState(status: ConnectionStatus.disconnected));

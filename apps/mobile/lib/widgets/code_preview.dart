@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import '../protocol/models.dart';
+import '../theme/theme.dart';
 import '../theme/tokens.dart';
 
 class CodePreview extends StatelessWidget {
@@ -25,6 +26,10 @@ class CodePreview extends StatelessWidget {
       if (map.containsKey('command')) {
         return '\$ ${map['command']}';
       }
+      if (map.containsKey('preview') && map['preview'] is String) {
+        final header = map['file_path'] is String ? '# ${map['file_path']}\n' : '';
+        return '$header${map['preview']}';
+      }
       const encoder = JsonEncoder.withIndent('  ');
       return encoder.convert(map);
     }
@@ -33,6 +38,7 @@ class CodePreview extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = KadivoxPalette.of(context);
     final formattedText = _formatPreview();
     final isBashTruncated = isTruncated && toolName.toLowerCase() == 'bash';
 
@@ -41,13 +47,13 @@ class CodePreview extends StatelessWidget {
       children: [
         if (isTruncated)
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
             margin: const EdgeInsets.only(bottom: 8),
             decoration: BoxDecoration(
-              color: isBashTruncated ? KadivoxTokens.dangerBg : KadivoxTokens.warningBg,
+              color: isBashTruncated ? palette.dangerSurface : palette.warningSurface,
               borderRadius: BorderRadius.circular(KadivoxTokens.radiusSmall),
               border: Border.all(
-                color: isBashTruncated ? KadivoxTokens.dangerRed : KadivoxTokens.warningAmber,
+                color: isBashTruncated ? palette.dangerFg : palette.warningFg,
                 width: 1,
               ),
             ),
@@ -56,7 +62,7 @@ class CodePreview extends StatelessWidget {
               children: [
                 Icon(
                   isBashTruncated ? Icons.gpp_bad_outlined : Icons.warning_amber_rounded,
-                  color: isBashTruncated ? KadivoxTokens.dangerRed : KadivoxTokens.warningAmber,
+                  color: isBashTruncated ? palette.dangerFg : palette.warningFg,
                   size: 18,
                 ),
                 const SizedBox(width: 8),
@@ -66,9 +72,10 @@ class CodePreview extends StatelessWidget {
                         ? 'Cannot safely approve this action remotely. Command exceeds safe preview limit (${truncation?.originalLines ?? 50}+ lines). Please inspect and approve on desktop.'
                         : 'Action truncated: ${truncation?.originalLines ?? 0} lines total (${truncation?.previewLines ?? 0} lines previewed).',
                     style: TextStyle(
-                      color: isBashTruncated ? KadivoxTokens.dangerRed : KadivoxTokens.warningAmber,
+                      color: isBashTruncated ? palette.dangerFg : palette.warningFg,
                       fontSize: 12,
                       fontWeight: FontWeight.w600,
+                      height: 1.4,
                     ),
                   ),
                 ),
@@ -78,17 +85,17 @@ class CodePreview extends StatelessWidget {
         Container(
           padding: const EdgeInsets.all(KadivoxTokens.space12),
           decoration: BoxDecoration(
-            color: KadivoxTokens.codeBackgroundDark,
+            color: palette.codeBackground,
             borderRadius: BorderRadius.circular(KadivoxTokens.radiusMedium),
-            border: Border.all(color: KadivoxTokens.darkBorder, width: 1),
+            border: Border.all(color: palette.border, width: 1),
           ),
           child: SelectableText(
             formattedText,
-            style: const TextStyle(
+            style: TextStyle(
               fontFamily: 'monospace',
               fontSize: 13,
               height: 1.45,
-              color: KadivoxTokens.darkTextPrimary,
+              color: palette.textPrimary,
             ),
           ),
         ),

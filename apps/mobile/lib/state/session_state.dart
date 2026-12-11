@@ -6,10 +6,7 @@ class SessionState extends ChangeNotifier {
   final Map<String, SessionUpdate> _sessions = {};
 
   List<SessionUpdate> get sessions => _sessions.values.toList();
-  bool get hasSessions => _sessions.isNotEmpty;
   int get count => _sessions.length;
-
-  SessionUpdate? getSession(String sessionId) => _sessions[sessionId];
 
   void handleSessionUpdate(SessionUpdate update) {
     if (update.status == 'terminated') {

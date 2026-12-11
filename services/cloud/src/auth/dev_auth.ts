@@ -1,5 +1,5 @@
 import { ProtocolError, ProtocolErrorCode } from "@kadivox/protocol";
-import { WebSocketAttachment, ClientRole } from "../types.js";
+import { Env, WebSocketAttachment, ClientRole } from "../types.js";
 
 /**
  * In-memory test token registry for unit/integration testing harnesses
@@ -108,9 +108,26 @@ export function clearMemoryTestTokens(): void {
 }
 
 /**
+ * Verifies whether the current Worker environment explicitly permits
+ * synthetic development authentication credentials.
+ *
+ * Fail-closed invariant:
+ * - Rejected if ENVIRONMENT is "production"
+ * - Rejected unless DEV_AUTH_ENABLED is explicitly "true"
+ */
+export function isDevAuthPermitted(
+  env?: Pick<Env, "ENVIRONMENT" | "DEV_AUTH_ENABLED">
+): boolean {
+  if (!env) return false;
+  if (env.ENVIRONMENT === "production") return false;
+  return env.DEV_AUTH_ENABLED === "true";
+}
+
+/**
  * Authenticates an incoming test token for local development and integration testing.
  * 
  * Strict invariants enforced:
+ * 0. Fails closed unless DEV_AUTH_ENABLED === "true" and ENVIRONMENT !== "production".
  * 1. Checks memory registry first, then D1 database if present.
  * 2. Validates token expiration (expires_at > now).
  * 3. Validates revocation status (revoked === 0).
@@ -120,12 +137,20 @@ export function clearMemoryTestTokens(): void {
  */
 export async function authenticateTestToken(
   token: string | null | undefined,
-  db?: D1Database
+  db?: D1Database,
+  env?: Pick<Env, "ENVIRONMENT" | "DEV_AUTH_ENABLED">
 ): Promise<WebSocketAttachment> {
   if (!token || typeof token !== "string" || token.trim() === "") {
     throw new ProtocolError(
       ProtocolErrorCode.AUTH_MISSING_CREDENTIALS,
       "Authentication token is required to establish relay connection."
+    );
+  }
+
+  if (!isDevAuthPermitted(env)) {
+    throw new ProtocolError(
+      ProtocolErrorCode.AUTH_INVALID_CREDENTIALS,
+      "Development authentication is disabled in this environment."
     );
   }
 

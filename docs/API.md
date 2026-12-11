@@ -299,19 +299,17 @@ All error messages follow the standard error envelope:
   - Attachment: Per-socket metadata (`installationId`, `role`, `clientId`, `deviceId`, `connectedAt`) preserved across memory evictions via `serializeAttachment` / `deserializeAttachment`.
   - Untrusted Sender Verification: DO verifies `envelope.from === attachment.clientId` on all incoming messages, preventing client spoofing.
   - Cross-Tenant Isolation: DO verifies `envelope.to` belongs to the current installation or paired devices; cross-installation messages are rejected with `CROSS_INSTALLATION_FORBIDDEN`.
+  - Reconnect State Resynchronization: DO persists latest `desktop.presence`, active `session.update` entries, and non-expired pending `approval.request` items in transactional DO storage (`state.storage`), replaying them immediately upon mobile `handshake.hello` (while pruning any expired requests so expired actions can never be revived).
+  - Dev-Auth Environment Gate: Synthetic development tokens are strictly rejected unless `DEV_AUTH_ENABLED === "true"` and `ENVIRONMENT !== "production"`.
 
 ### 4.2 HTTP Endpoints
 
 | Method | Endpoint | Auth | Purpose |
 |---|---|---|---|
 | `GET` | `/health` | Public | Returns service status and protocol version (`v1`). |
-| `GET` | `/v1/releases/latest` | Public | Returns latest release manifest (OS, checksums, R2 links). |
-| `POST` | `/v1/licensing/claim-free` | Public (Rate-limited) | Claims one of the 25 free OS lifetime allocations (atomic D1). |
-| `POST` | `/v1/licensing/checkout` | Public | Initiates payment checkout for paid lifetime entitlement. |
-| `POST` | `/v1/webhooks/payment` | Webhook HMAC | Verifies payment provider webhook and grants entitlement. |
-| `GET` | `/v1/pairing/ticket` | Authenticated Desktop | Issues ephemeral rendezvous ticket for QR pairing. |
-| `POST` | `/v1/admin/pricing` | Admin (MFA) | Updates OS pricing configuration. |
-| `GET` | `/v1/admin/audit-log` | Admin (MFA) | Queries administrative actions and allocation metrics. |
+| `GET` | `/v1/releases/latest` | Public | Returns latest release manifest (OS, checksums, Minisign signatures, R2 links). |
+| `GET`/`POST` | `/v1/pairing/ticket` | Authenticated Desktop | Issues ephemeral 5-minute rendezvous ticket for QR / SAS pairing. |
+| `POST` | `/v1/devices/revoke` | Signed Desktop | Revokes a paired mobile device in D1 and terminates active relay sockets. |
 
 ---
 
@@ -321,10 +319,10 @@ The Kadivox Desktop service binds strictly to loopback (`127.0.0.1`) and exposes
 
 | Method | Endpoint | Auth | Purpose |
 |---|---|---|---|
-| `GET` | `/health` | Loopback only | Health check, service status, and loopback binding verification. |
-| `POST` | `/hooks/claude/session-start` | Loopback only | Receives Claude Code `SessionStart` event (via minimal command hook forwarding). |
-| `POST` | `/hooks/claude/permission-request` | Loopback only | Synchronous HTTP hook. Computes canonical action digest, relays approval request to mobile, and returns `{ hookSpecificOutput: { hookEventName: "PermissionRequest", decision: { behavior: "allow" \| "deny" } } }`. |
-| `POST` | `/hooks/claude/session-end` | Loopback only | Receives Claude Code `SessionEnd` event. Marks session ended and interrupts pending approvals. |
+| `GET` | `/health` | Loopback only | Health check, service status, loopback binding verification, and `hook_auth_required` indicator. |
+| `POST` | `/hooks/claude/session-start` | Loopback + `X-Kadivox-Hook-Secret` | Receives Claude Code `SessionStart` event (via minimal command hook forwarding) and broadcasts `session.update` + `desktop.presence`. |
+| `POST` | `/hooks/claude/permission-request` | Loopback + `X-Kadivox-Hook-Secret` | Synchronous HTTP hook. Computes canonical action digest, bounds UTF-8 preview (4 KiB / 50 lines across all tools), enforces `SEC-07` truncation blocking, relays approval request to mobile, and returns `{ hookSpecificOutput: { hookEventName: "PermissionRequest", decision: { behavior: "allow" \| "deny" } } }`. |
+| `POST` | `/hooks/claude/session-end` | Loopback + `X-Kadivox-Hook-Secret` | Receives Claude Code `SessionEnd` event. Marks session ended, interrupts pending approvals (`approval.resolved`), and broadcasts `session.update` (`terminated`). |
 
 *Invariants:*
 - All endpoints enforce strict 64 KiB maximum body size (`DefaultBodyLimit::max(64 * 1024)`).

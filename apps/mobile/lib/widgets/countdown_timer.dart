@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../theme/theme.dart';
 import '../theme/tokens.dart';
 
 class CountdownTimerWidget extends StatelessWidget {
@@ -13,23 +14,25 @@ class CountdownTimerWidget extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = KadivoxPalette.of(context);
+
     if (isExpired || remainingSeconds <= 0) {
       return Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
         decoration: BoxDecoration(
-          color: KadivoxTokens.dangerBg,
+          color: palette.dangerSurface,
           borderRadius: BorderRadius.circular(KadivoxTokens.radiusPill),
-          border: Border.all(color: KadivoxTokens.dangerRed.withAlpha(128)),
+          border: Border.all(color: palette.dangerFg.withAlpha(128)),
         ),
-        child: const Row(
+        child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.timer_off_outlined, size: 14, color: KadivoxTokens.dangerRed),
-            SizedBox(width: 4),
+            Icon(Icons.timer_off_outlined, size: 14, color: palette.dangerFg),
+            const SizedBox(width: 4),
             Text(
               'EXPIRED',
               style: TextStyle(
-                color: KadivoxTokens.dangerRed,
+                color: palette.dangerFg,
                 fontSize: 12,
                 fontWeight: FontWeight.w700,
               ),
@@ -39,22 +42,24 @@ class CountdownTimerWidget extends StatelessWidget {
       );
     }
 
-    Color color = KadivoxTokens.primaryBlue;
-    Color bg = KadivoxTokens.primaryBlue.withAlpha(38);
+    Color color = palette.primary;
+    Color bg = palette.primary.withAlpha(32);
 
     if (remainingSeconds <= 15) {
-      color = KadivoxTokens.dangerRed;
-      bg = KadivoxTokens.dangerBg;
+      color = palette.dangerFg;
+      bg = palette.dangerSurface;
     } else if (remainingSeconds <= 30) {
-      color = KadivoxTokens.warningAmber;
-      bg = KadivoxTokens.warningBg;
+      color = palette.warningFg;
+      bg = palette.warningSurface;
     }
 
     final minutes = remainingSeconds ~/ 60;
     final seconds = remainingSeconds % 60;
-    final formatted = '${minutes.toString().padLeft(2, '0')}:${seconds.toString().padLeft(2, '0')}';
+    final formatted =
+        '${minutes.toString().padLeft(2, '0')}:${seconds.toString().padLeft(2, '0')}';
 
-    return Container(
+    return AnimatedContainer(
+      duration: KadivoxMotion.duration(context, const Duration(milliseconds: 160)),
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
         color: bg,
@@ -73,6 +78,7 @@ class CountdownTimerWidget extends StatelessWidget {
               fontSize: 13,
               fontWeight: FontWeight.w700,
               fontFamily: 'monospace',
+              fontFeatures: const [FontFeature.tabularFigures()],
             ),
           ),
         ],

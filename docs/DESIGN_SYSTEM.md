@@ -6,8 +6,10 @@
 - **Typography:** Limited, readable scale; system fonts with monospace for terminal previews; clear contrast.
 - **Spacing:** Strict 8pt base grid (`4`, `8`, `12`, `16`, `24`, `32`, `48`); touch targets at least 48 pt (`minTouchTarget = 48.0`).
 - **Materials:** Dark, calm backgrounds with crisp border separation (`#233048`); avoid decorative clutter.
-- **Accessibility:** WCAG AA contrast, readable text sizes, comfortable touch targets, no color-only meaning (always paired with clear text labels or icons).
+- **Accessibility:** WCAG AA contrast, readable text sizes, comfortable touch targets, reduced-motion (`prefers-reduced-motion` / `MediaQuery.disableAnimationsOf`) and reduced-transparency fallbacks, no color-only meaning (always paired with clear text labels or icons).
 - **Security-First Clarity:** Approval interface prioritizes decision safety and clarity over ornamentation.
+- **Anti-Slop Redline Discipline (`ADR-018`):** User interfaces undergo ordered review passes (spacing rhythm, semantic theme color tokens, restrained iconography, developer-honest copy without leaked debug jargon, typographic hierarchy, and purposeful motion) following the `heydamir/unslop` methodology (CC BY 4.0 attribution to Damir Sokolovsky when referenced).
+- **Web Focal Surfaces (`apps/web`, Phase 08):** Reserve `0kzh/glisse` (MIT) "Liquid Glass" optics for high-priority interactive web controls (OS-aware installer capsule, manual platform switcher, and interactive release/verification controls) inside Next.js client islands, backed by solid high-contrast fallbacks when reduced transparency or reduced motion is active.
 
 ---
 
@@ -16,7 +18,6 @@
 ### Spacing & Layout
 | Token | Value | Purpose |
 | :--- | :--- | :--- |
-| `space4` | 4.0 pt | Micro spacing (icon-to-text, badge internal padding) |
 | `space8` | 8.0 pt | Element spacing (small item gap) |
 | `space12` | 12.0 pt | Card internal element spacing |
 | `space16` | 16.0 pt | Screen content padding & standard container margin |
@@ -29,7 +30,6 @@
 | :--- | :--- | :--- |
 | `radiusSmall` | 8.0 pt | Badges, tags, code container borders |
 | `radiusMedium` | 12.0 pt | Standard cards, input fields, action buttons |
-| `radiusLarge` | 16.0 pt | Modal sheets, hero containers |
 | `radiusPill` | 999.0 pt | Status pills, countdown timers |
 
 ### Color Palette (Dark Mode Primary)

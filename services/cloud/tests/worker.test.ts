@@ -18,7 +18,7 @@ describe("Cloudflare Worker Entrypoint & HTTP Endpoints", () => {
         },
         get: (_id: DurableObjectId) => {
           return {
-            fetch: async (req: Request) => {
+            fetch: async (_req: Request) => {
               mockDOFetchCalled = true;
               const res = new Response(null, { status: 200 });
               Object.defineProperty(res, "status", { value: 101 });
@@ -100,5 +100,43 @@ describe("Cloudflare Worker Entrypoint & HTTP Endpoints", () => {
     const req = new Request("https://relay.kadivox.com/unknown/path");
     const res = await worker.fetch(req, mockEnv, {} as ExecutionContext);
     expect(res.status).toBe(404);
+  });
+
+  it("rejects synthetic development tokens when ENVIRONMENT is production", async () => {
+    const prodEnv: Env = {
+      ...mockEnv,
+      ENVIRONMENT: "production",
+      DEV_AUTH_ENABLED: "true",
+    };
+
+    const req = new Request("https://relay.kadivox.com/ws", {
+      headers: {
+        Upgrade: "websocket",
+        "X-Auth-Token": "token_desktop_instA",
+      },
+    });
+
+    const res = await worker.fetch(req, prodEnv, {} as ExecutionContext);
+    expect(res.status).toBe(401);
+    expect(mockDOFetchCalled).toBe(false);
+  });
+
+  it("rejects synthetic development tokens when DEV_AUTH_ENABLED is not true", async () => {
+    const disabledDevEnv: Env = {
+      ...mockEnv,
+      ENVIRONMENT: "development",
+      DEV_AUTH_ENABLED: "false",
+    };
+
+    const req = new Request("https://relay.kadivox.com/ws", {
+      headers: {
+        Upgrade: "websocket",
+        "X-Auth-Token": "token_mobile_A1",
+      },
+    });
+
+    const res = await worker.fetch(req, disabledDevEnv, {} as ExecutionContext);
+    expect(res.status).toBe(401);
+    expect(mockDOFetchCalled).toBe(false);
   });
 });

@@ -1,8 +1,26 @@
 {
   "name": "kadivox",
   "version": "0.1.0",
+  "license": "MIT",
   "private": true,
   "description": "Mobile-first companion system for securely monitoring and remotely approving local AI coding agents across networks.",
+  "homepage": "https://github.com/realmadede/Kadivox#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/realmadede/Kadivox.git"
+  },
+  "bugs": {
+    "url": "https://github.com/realmadede/Kadivox/issues"
+  },
+  "keywords": [
+    "kadivox",
+    "ai-agents",
+    "claude-code",
+    "security",
+    "rust",
+    "flutter",
+    "cloudflare-workers"
+  ],
   "workspaces": [
     "packages/*",
     "services/*"

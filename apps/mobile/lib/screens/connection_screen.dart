@@ -1,9 +1,11 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../auth/dev_auth.dart';
 import '../state/approval_state.dart';
 import '../state/desktop_state.dart';
 import '../state/session_state.dart';
+import '../theme/theme.dart';
 import '../theme/tokens.dart';
 import '../transport/connection_state.dart';
 import '../transport/websocket_client.dart';
@@ -23,10 +25,11 @@ class ConnectionScreen extends StatefulWidget {
 }
 
 class _ConnectionScreenState extends State<ConnectionScreen> {
-  late KadivoxWebSocketClient _wsClient;
-  late DesktopState _desktopState;
-  late SessionState _sessionState;
-  late ApprovalState _approvalState;
+  late final KadivoxWebSocketClient _wsClient;
+  late final DesktopState _desktopState;
+  late final SessionState _sessionState;
+  late final ApprovalState _approvalState;
+  StreamSubscription<RelayConnectionState>? _connSubscription;
 
   final TextEditingController _hostController = TextEditingController();
   final TextEditingController _portController = TextEditingController();
@@ -47,8 +50,18 @@ class _ConnectionScreenState extends State<ConnectionScreen> {
 
     _approvalState = ApprovalState(wsClient: _wsClient);
 
+    _connSubscription = _wsClient.stateStream.listen((connState) {
+      if (!connState.isConnected) {
+        _desktopState.markOffline();
+      }
+    });
+
     _wsClient.onDesktopPresence = (presence) {
       _desktopState.updatePresence(presence);
+      if (!presence.isOnline) {
+        _sessionState.clear();
+        _approvalState.handleDesktopOffline();
+      }
     };
 
     _wsClient.onSessionUpdate = (session) {
@@ -63,12 +76,14 @@ class _ConnectionScreenState extends State<ConnectionScreen> {
       _approvalState.handleApprovalResolved(resolved);
     };
 
-    _wsClient.onErrorResponse = (code, message, reqId) {
+    _wsClient.onErrorResponse = (code, message, correlationId) {
+      _approvalState.handleErrorResponse(code, message, correlationId);
       if (mounted) {
+        final palette = KadivoxPalette.of(context);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Relay error ($code): $message'),
-            backgroundColor: KadivoxTokens.dangerBg,
+            content: Text('Relay notice ($code): $message'),
+            backgroundColor: palette.dangerSurface,
           ),
         );
       }
@@ -80,6 +95,7 @@ class _ConnectionScreenState extends State<ConnectionScreen> {
 
   @override
   void dispose() {
+    _connSubscription?.cancel();
     _hostController.dispose();
     _portController.dispose();
     _approvalState.dispose();
@@ -87,22 +103,22 @@ class _ConnectionScreenState extends State<ConnectionScreen> {
     super.dispose();
   }
 
-  void _reconnectWithNewEndpoint() {
+  Future<void> _reconnectWithNewEndpoint() async {
     final host = _hostController.text.trim();
     final port = int.tryParse(_portController.text.trim()) ?? 8787;
-    widget.devAuth.updateHost(host: host, port: port);
+    if (host.isEmpty) return;
 
-    _wsClient.disconnect();
-    _wsClient = KadivoxWebSocketClient(
-      authProvider: widget.devAuth,
-      wsUrl: widget.devAuth.wsUrl,
-    );
-    _wsClient.connect();
+    widget.devAuth.updateHost(host: host, port: port);
+    _desktopState.markOffline();
     setState(() {});
+    await _wsClient.reconnectWithUrl(widget.devAuth.wsUrl);
   }
 
   @override
   Widget build(BuildContext context) {
+    final palette = KadivoxPalette.of(context);
+    final textTheme = Theme.of(context).textTheme;
+
     return StreamBuilder<RelayConnectionState>(
       stream: _wsClient.stateStream,
       initialData: _wsClient.state,
@@ -119,8 +135,8 @@ class _ConnectionScreenState extends State<ConnectionScreen> {
                 title: const Text('Desktop Connection'),
                 actions: [
                   IconButton(
-                    icon: const Icon(Icons.settings_ethernet),
-                    tooltip: 'Configure Relay Endpoint',
+                    icon: const Icon(Icons.tune_outlined),
+                    tooltip: 'Relay Endpoint Settings',
                     onPressed: _showEndpointDialog,
                   ),
                 ],
@@ -131,7 +147,7 @@ class _ConnectionScreenState extends State<ConnectionScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      // Desktop Target Information Card
+                      // Workstation Status Card
                       Card(
                         child: Padding(
                           padding: const EdgeInsets.all(KadivoxTokens.space16),
@@ -141,56 +157,64 @@ class _ConnectionScreenState extends State<ConnectionScreen> {
                               Row(
                                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                 children: [
-                                  Text(
-                                    _desktopState.hostname,
-                                    style: Theme.of(context).textTheme.titleLarge,
+                                  Expanded(
+                                    child: Text(
+                                      _desktopState.hostname,
+                                      style: textTheme.titleLarge,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
                                   ),
+                                  const SizedBox(width: 8),
                                   _buildStatusBadge(connState),
                                 ],
                               ),
-                              const SizedBox(height: KadivoxTokens.space8),
+                              const SizedBox(height: KadivoxTokens.space12),
                               Text(
                                 'Installation ID: ${widget.devAuth.targetInstallationId}',
-                                style: Theme.of(context).textTheme.labelSmall,
+                                style: textTheme.labelSmall?.copyWith(fontFamily: 'monospace'),
                               ),
+                              const SizedBox(height: 4),
                               Text(
-                                'Relay Endpoint: ${widget.devAuth.wsUrl}',
-                                style: Theme.of(context).textTheme.labelSmall,
+                                'Relay Endpoint: ${_wsClient.wsUrl}',
+                                style: textTheme.labelSmall?.copyWith(fontFamily: 'monospace'),
                               ),
-                              const Divider(height: 24),
-                              _buildLastSeenRow(),
+                              const Padding(
+                                padding: EdgeInsets.symmetric(vertical: KadivoxTokens.space12),
+                                child: Divider(height: 1),
+                              ),
+                              _buildLastSeenRow(palette),
                             ],
                           ),
                         ),
                       ),
                       const SizedBox(height: KadivoxTokens.space16),
 
-                      // Offline or Diagnostics Banner
+                      // Guidance Banner when Relay or Workstation is Offline
                       if (!isDesktopActive)
                         Container(
                           padding: const EdgeInsets.all(KadivoxTokens.space12),
                           decoration: BoxDecoration(
-                            color: KadivoxTokens.darkSurfaceElevated,
+                            color: palette.surfaceElevated,
                             borderRadius: BorderRadius.circular(KadivoxTokens.radiusMedium),
-                            border: Border.all(color: KadivoxTokens.darkBorder),
+                            border: Border.all(color: palette.border),
                           ),
                           child: Row(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Icon(
                                 connState.isConnected
-                                    ? Icons.desktop_access_disabled
+                                    ? Icons.desktop_access_disabled_outlined
                                     : Icons.wifi_off_outlined,
-                                color: KadivoxTokens.warningAmber,
-                                size: 20,
+                                color: palette.warningFg,
+                                size: 19,
                               ),
                               const SizedBox(width: 10),
                               Expanded(
                                 child: Text(
                                   connState.isConnected
-                                      ? 'Relay connected, but desktop daemon is offline. Ensure `cargo run` in apps/desktop is running.'
-                                      : 'Connecting to Cloud Relay at ${widget.devAuth.wsUrl}... If on Android emulator, use host 10.0.2.2.',
-                                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(fontSize: 13),
+                                      ? 'Relay connected. Waiting for Kadivox Desktop on your workstation to report online presence.'
+                                      : 'Reaching relay at ${_wsClient.wsUrl}. Use 10.0.2.2 in endpoint settings when testing from an Android emulator.',
+                                  style: textTheme.bodyMedium?.copyWith(fontSize: 13),
                                 ),
                               ),
                             ],
@@ -203,14 +227,14 @@ class _ConnectionScreenState extends State<ConnectionScreen> {
                       ElevatedButton.icon(
                         key: const Key('view_sessions_button'),
                         style: ElevatedButton.styleFrom(
-                          backgroundColor: KadivoxTokens.primaryBlue,
+                          backgroundColor: palette.primary,
                           foregroundColor: Colors.white,
                         ),
-                        icon: const Icon(Icons.code),
+                        icon: const Icon(Icons.terminal_outlined, size: 19),
                         label: Text('Agent Sessions (${_sessionState.count})'),
                         onPressed: () {
                           Navigator.of(context).push(
-                            MaterialPageRoute(
+                            MaterialPageRoute<void>(
                               builder: (context) => SessionsScreen(
                                 desktopState: _desktopState,
                                 sessionState: _sessionState,
@@ -246,11 +270,11 @@ class _ConnectionScreenState extends State<ConnectionScreen> {
 
   Widget _buildStatusBadge(RelayConnectionState connState) {
     if (connState.isConnecting) {
-      return const StatusBadge(label: 'Connecting...', variant: BadgeVariant.pending);
+      return const StatusBadge(label: 'Connecting', variant: BadgeVariant.pending);
     }
     if (connState.isReconnecting) {
       return StatusBadge(
-        label: 'Reconnecting (${connState.reconnectAttempt})...',
+        label: 'Retrying (${connState.reconnectAttempt})',
         variant: BadgeVariant.warning,
       );
     }
@@ -263,36 +287,45 @@ class _ConnectionScreenState extends State<ConnectionScreen> {
     return const StatusBadge(label: 'Disconnected', variant: BadgeVariant.offline);
   }
 
-  Widget _buildLastSeenRow() {
+  Widget _buildLastSeenRow(KadivoxPalette palette) {
     final lastSeen = _desktopState.lastSeenTs;
     final text = lastSeen != null
         ? DateFormat('HH:mm:ss').format(DateTime.fromMillisecondsSinceEpoch(lastSeen))
-        : 'Never';
+        : 'Awaiting signal';
 
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        const Text('Last Confirmed Heartbeat:'),
+        Text(
+          'Last Workstation Signal',
+          style: TextStyle(color: palette.textSecondary, fontSize: 13),
+        ),
         Text(
           text,
-          style: const TextStyle(fontWeight: FontWeight.w600, fontFamily: 'monospace'),
+          style: TextStyle(
+            color: palette.textPrimary,
+            fontSize: 13,
+            fontWeight: FontWeight.w600,
+            fontFamily: 'monospace',
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
         ),
       ],
     );
   }
 
   void _showEndpointDialog() {
-    showDialog(
+    showDialog<void>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Relay Connection Endpoint'),
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Relay Endpoint'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             TextField(
               controller: _hostController,
               decoration: const InputDecoration(
-                labelText: 'Host IP / Hostname',
+                labelText: 'Host IP or Hostname',
                 hintText: '127.0.0.1 or 10.0.2.2',
               ),
             ),
@@ -310,7 +343,7 @@ class _ConnectionScreenState extends State<ConnectionScreen> {
               children: [
                 TextButton(
                   onPressed: () => _hostController.text = '127.0.0.1',
-                  child: const Text('Host (127.0.0.1)'),
+                  child: const Text('Local (127.0.0.1)'),
                 ),
                 TextButton(
                   onPressed: () => _hostController.text = '10.0.2.2',
@@ -322,12 +355,12 @@ class _ConnectionScreenState extends State<ConnectionScreen> {
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.of(context).pop(),
+            onPressed: () => Navigator.of(dialogContext).pop(),
             child: const Text('Cancel'),
           ),
           ElevatedButton(
             onPressed: () {
-              Navigator.of(context).pop();
+              Navigator.of(dialogContext).pop();
               _reconnectWithNewEndpoint();
             },
             child: const Text('Apply & Reconnect'),

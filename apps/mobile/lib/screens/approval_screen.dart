@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../state/approval_state.dart';
+import '../theme/theme.dart';
 import '../theme/tokens.dart';
 import '../widgets/code_preview.dart';
 import '../widgets/countdown_timer.dart';
@@ -22,7 +23,7 @@ class ApprovalScreen extends StatefulWidget {
 class _ApprovalScreenState extends State<ApprovalScreen> {
   bool _confirmingAllow = false;
 
-  void _onDeny() async {
+  Future<void> _onDeny() async {
     try {
       await widget.approvalState.submitDecision(
         requestId: widget.approvalItem.request.requestId,
@@ -31,16 +32,20 @@ class _ApprovalScreenState extends State<ApprovalScreen> {
       );
     } catch (e) {
       if (mounted) {
+        final palette = KadivoxPalette.of(context);
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Submission failed: $e'), backgroundColor: KadivoxTokens.dangerBg),
+          SnackBar(
+            content: Text('Submission failed: $e'),
+            backgroundColor: palette.dangerSurface,
+          ),
         );
       }
     }
   }
 
-  void _onAllow() async {
+  Future<void> _onAllow() async {
     if (!_confirmingAllow) {
-      // Require deliberate interaction (two-step confirmation to prevent accidental taps)
+      // Require deliberate two-step confirmation to prevent accidental taps
       setState(() {
         _confirmingAllow = true;
       });
@@ -54,8 +59,12 @@ class _ApprovalScreenState extends State<ApprovalScreen> {
       );
     } catch (e) {
       if (mounted) {
+        final palette = KadivoxPalette.of(context);
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Submission failed: $e'), backgroundColor: KadivoxTokens.dangerBg),
+          SnackBar(
+            content: Text('Submission failed: $e'),
+            backgroundColor: palette.dangerSurface,
+          ),
         );
       }
     } finally {
@@ -67,8 +76,16 @@ class _ApprovalScreenState extends State<ApprovalScreen> {
     }
   }
 
+  String _shortDigest(String digest) {
+    if (digest.length <= 16) return digest;
+    return '${digest.substring(0, 16)}...';
+  }
+
   @override
   Widget build(BuildContext context) {
+    final palette = KadivoxPalette.of(context);
+    final textTheme = Theme.of(context).textTheme;
+
     return ListenableBuilder(
       listenable: widget.approvalState,
       builder: (context, _) {
@@ -99,8 +116,10 @@ class _ApprovalScreenState extends State<ApprovalScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  // Status Header Card
-                  _buildStatusHeader(item),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: _buildStatusHeader(item),
+                  ),
                   const SizedBox(height: KadivoxTokens.space16),
 
                   // Action Context Card
@@ -115,14 +134,14 @@ class _ApprovalScreenState extends State<ApprovalScreen> {
                               Container(
                                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                                 decoration: BoxDecoration(
-                                  color: KadivoxTokens.primaryBlue.withAlpha(38),
+                                  color: palette.primary.withAlpha(32),
                                   borderRadius: BorderRadius.circular(KadivoxTokens.radiusSmall),
                                 ),
                                 child: Text(
                                   req.toolName,
-                                  style: const TextStyle(
-                                    color: KadivoxTokens.primaryBlue,
-                                    fontWeight: FontWeight.bold,
+                                  style: TextStyle(
+                                    color: palette.primary,
+                                    fontWeight: FontWeight.w700,
                                     fontSize: 13,
                                   ),
                                 ),
@@ -130,24 +149,24 @@ class _ApprovalScreenState extends State<ApprovalScreen> {
                               const Spacer(),
                               Text(
                                 'Session: ${req.sessionId.length > 12 ? "${req.sessionId.substring(0, 12)}..." : req.sessionId}',
-                                style: Theme.of(context).textTheme.labelSmall,
+                                style: textTheme.labelSmall?.copyWith(fontFamily: 'monospace'),
                               ),
                             ],
                           ),
                           const SizedBox(height: KadivoxTokens.space12),
                           Text(
                             req.summary,
-                            style: Theme.of(context).textTheme.titleLarge?.copyWith(fontSize: 16),
+                            style: textTheme.titleLarge?.copyWith(fontSize: 16),
                           ),
-                          const SizedBox(height: 8),
+                          const SizedBox(height: 10),
                           Row(
                             children: [
-                              const Icon(Icons.folder_outlined, size: 14, color: KadivoxTokens.darkTextTertiary),
-                              const SizedBox(width: 4),
+                              Icon(Icons.folder_outlined, size: 14, color: palette.textTertiary),
+                              const SizedBox(width: 6),
                               Expanded(
                                 child: Text(
                                   req.cwd,
-                                  style: Theme.of(context).textTheme.labelSmall,
+                                  style: textTheme.labelSmall?.copyWith(fontFamily: 'monospace'),
                                   overflow: TextOverflow.ellipsis,
                                 ),
                               ),
@@ -156,12 +175,12 @@ class _ApprovalScreenState extends State<ApprovalScreen> {
                           const SizedBox(height: 4),
                           Row(
                             children: [
-                              const Icon(Icons.fingerprint, size: 14, color: KadivoxTokens.darkTextTertiary),
-                              const SizedBox(width: 4),
+                              Icon(Icons.fingerprint, size: 14, color: palette.textTertiary),
+                              const SizedBox(width: 6),
                               Expanded(
                                 child: Text(
-                                  'Digest: ${req.actionDigest.substring(0, 16)}...',
-                                  style: Theme.of(context).textTheme.labelSmall?.copyWith(fontFamily: 'monospace'),
+                                  'SHA-256: ${_shortDigest(req.actionDigest)}',
+                                  style: textTheme.labelSmall?.copyWith(fontFamily: 'monospace'),
                                   overflow: TextOverflow.ellipsis,
                                 ),
                               ),
@@ -176,7 +195,7 @@ class _ApprovalScreenState extends State<ApprovalScreen> {
                   // Code / Input Preview
                   Text(
                     'Action Details',
-                    style: Theme.of(context).textTheme.titleLarge?.copyWith(fontSize: 14),
+                    style: textTheme.titleLarge?.copyWith(fontSize: 14),
                   ),
                   const SizedBox(height: KadivoxTokens.space8),
                   CodePreview(
@@ -187,25 +206,29 @@ class _ApprovalScreenState extends State<ApprovalScreen> {
                   ),
                   const SizedBox(height: KadivoxTokens.space24),
 
-                  // Action Buttons Section
+                  // High-contrast Decision Controls (Security-first clarity)
                   if (canDecide) ...[
                     if (!canSafelyAllow)
                       Container(
                         padding: const EdgeInsets.all(KadivoxTokens.space12),
                         margin: const EdgeInsets.only(bottom: KadivoxTokens.space16),
                         decoration: BoxDecoration(
-                          color: KadivoxTokens.dangerBg,
+                          color: palette.dangerSurface,
                           borderRadius: BorderRadius.circular(KadivoxTokens.radiusSmall),
-                          border: Border.all(color: KadivoxTokens.dangerRed),
+                          border: Border.all(color: palette.dangerFg),
                         ),
-                        child: const Row(
+                        child: Row(
                           children: [
-                            Icon(Icons.shield_outlined, color: KadivoxTokens.dangerRed, size: 18),
-                            SizedBox(width: 8),
+                            Icon(Icons.shield_outlined, color: palette.dangerFg, size: 18),
+                            const SizedBox(width: 8),
                             Expanded(
                               child: Text(
                                 'Remote Allow is disabled because this shell action was truncated. You may Deny remotely or inspect and approve on desktop.',
-                                style: TextStyle(color: KadivoxTokens.dangerRed, fontSize: 12),
+                                style: TextStyle(
+                                  color: palette.dangerFg,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                ),
                               ),
                             ),
                           ],
@@ -218,9 +241,9 @@ class _ApprovalScreenState extends State<ApprovalScreen> {
                           child: ElevatedButton(
                             key: const Key('deny_button'),
                             style: ElevatedButton.styleFrom(
-                              backgroundColor: KadivoxTokens.dangerBg,
-                              foregroundColor: KadivoxTokens.dangerRed,
-                              side: const BorderSide(color: KadivoxTokens.dangerRed, width: 1.5),
+                              backgroundColor: palette.dangerSurface,
+                              foregroundColor: palette.dangerFg,
+                              side: BorderSide(color: palette.dangerFg, width: 1.5),
                             ),
                             onPressed: _onDeny,
                             child: const Text('Deny Action'),
@@ -228,14 +251,14 @@ class _ApprovalScreenState extends State<ApprovalScreen> {
                         ),
                         const SizedBox(width: KadivoxTokens.space12),
 
-                        // Allow Button (with deliberate 2-step confirmation)
+                        // Allow Button (two-step deliberate confirmation)
                         Expanded(
                           child: ElevatedButton(
                             key: const Key('allow_button'),
                             style: ElevatedButton.styleFrom(
                               backgroundColor: canSafelyAllow
-                                  ? (_confirmingAllow ? KadivoxTokens.warningAmber : KadivoxTokens.primaryBlue)
-                                  : KadivoxTokens.darkBorder,
+                                  ? (_confirmingAllow ? palette.warningFg : palette.primary)
+                                  : palette.border,
                               foregroundColor: Colors.white,
                             ),
                             onPressed: canSafelyAllow ? _onAllow : null,
@@ -247,8 +270,7 @@ class _ApprovalScreenState extends State<ApprovalScreen> {
                       ],
                     ),
                   ] else ...[
-                    // Non-decidable state banner (submitting, approved, denied, expired, etc.)
-                    _buildResolutionBanner(item),
+                    _buildResolutionBanner(item, palette, textTheme),
                   ],
                 ],
               ),
@@ -276,29 +298,36 @@ class _ApprovalScreenState extends State<ApprovalScreen> {
       case ApprovalUiStatus.interrupted:
         return const StatusBadge(label: 'Interrupted', variant: BadgeVariant.offline);
       case ApprovalUiStatus.unknown:
-        return const StatusBadge(label: 'Outcome Unknown', variant: BadgeVariant.warning);
+        return const StatusBadge(
+          label: 'Connection Lost • Result Uncertain',
+          variant: BadgeVariant.warning,
+        );
     }
   }
 
-  Widget _buildResolutionBanner(ApprovalItem item) {
+  Widget _buildResolutionBanner(
+    ApprovalItem item,
+    KadivoxPalette palette,
+    TextTheme textTheme,
+  ) {
     if (item.status == ApprovalUiStatus.submitting) {
       return Container(
         padding: const EdgeInsets.all(KadivoxTokens.space16),
         decoration: BoxDecoration(
-          color: KadivoxTokens.darkSurface,
+          color: palette.surface,
           borderRadius: BorderRadius.circular(KadivoxTokens.radiusMedium),
-          border: Border.all(color: KadivoxTokens.darkBorder),
+          border: Border.all(color: palette.border),
         ),
-        child: const Row(
+        child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             SizedBox(
               width: 18,
               height: 18,
-              child: CircularProgressIndicator(strokeWidth: 2, color: KadivoxTokens.primaryBlue),
+              child: CircularProgressIndicator(strokeWidth: 2, color: palette.primary),
             ),
-            SizedBox(width: 12),
-            Text(
+            const SizedBox(width: 12),
+            const Text(
               'Awaiting protocol resolution from desktop...',
               style: TextStyle(fontWeight: FontWeight.w600),
             ),
@@ -316,37 +345,38 @@ class _ApprovalScreenState extends State<ApprovalScreen> {
       case ApprovalUiStatus.approved:
         title = 'Action Approved';
         subtitle = 'Delivered to Claude Code session on desktop.';
-        color = KadivoxTokens.successGreen;
+        color = palette.successFg;
         icon = Icons.check_circle_outline;
         break;
       case ApprovalUiStatus.denied:
         title = 'Action Denied';
         subtitle = 'Claude Code was instructed to block tool execution.';
-        color = KadivoxTokens.dangerRed;
+        color = palette.dangerFg;
         icon = Icons.block_outlined;
         break;
       case ApprovalUiStatus.expired:
         title = 'Request Expired';
         subtitle = 'Exceeded 90-second timeout. Request failed closed on desktop.';
-        color = KadivoxTokens.warningAmber;
+        color = palette.warningFg;
         icon = Icons.timer_off_outlined;
         break;
       case ApprovalUiStatus.cancelled:
         title = 'Request Cancelled';
         subtitle = 'Cancelled by agent or session termination.';
-        color = KadivoxTokens.darkTextSecondary;
+        color = palette.textSecondary;
         icon = Icons.cancel_outlined;
         break;
       case ApprovalUiStatus.interrupted:
         title = 'Request Interrupted';
         subtitle = 'Desktop daemon disconnected mid-flight.';
-        color = KadivoxTokens.dangerRed;
+        color = palette.dangerFg;
         icon = Icons.error_outline;
         break;
       default:
-        title = 'Outcome Unknown';
-        subtitle = 'Connection interrupted before resolution confirmation was received.';
-        color = KadivoxTokens.warningAmber;
+        title = 'Connection Lost / Result Uncertain';
+        subtitle =
+            'Connection dropped before confirmation arrived. Check your workstation terminal.';
+        color = palette.warningFg;
         icon = Icons.help_outline;
     }
 
@@ -355,7 +385,7 @@ class _ApprovalScreenState extends State<ApprovalScreen> {
       decoration: BoxDecoration(
         color: color.withAlpha(25),
         borderRadius: BorderRadius.circular(KadivoxTokens.radiusMedium),
-        border: Border.all(color: color.withAlpha(76)),
+        border: Border.all(color: color.withAlpha(84)),
       ),
       child: Row(
         children: [
@@ -367,12 +397,12 @@ class _ApprovalScreenState extends State<ApprovalScreen> {
               children: [
                 Text(
                   title,
-                  style: TextStyle(color: color, fontWeight: FontWeight.bold, fontSize: 15),
+                  style: TextStyle(color: color, fontWeight: FontWeight.w700, fontSize: 15),
                 ),
                 const SizedBox(height: 2),
                 Text(
                   subtitle,
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(fontSize: 12),
+                  style: textTheme.bodyMedium?.copyWith(fontSize: 12),
                 ),
               ],
             ),

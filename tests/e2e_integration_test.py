@@ -27,24 +27,26 @@ Real Claude Code CLI
 import http.server
 import json
 import os
+import shutil
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import urllib.request
+import uuid
 
-try:
-    import websocket
-except ImportError:
-    # If websocket-client is not installed in system Python, install or use raw socket
-    pass
-
-CLAUDE_BIN = "/home/madede/.gemini/antigravity-cli/brain/3bfcc449-0ed9-494d-99c3-fe7a0569d596/scratch/claude-install/node_modules/.bin/claude"
-SETTINGS_PATH = "/home/madede/BAGOMWA/PROJECTS/Kavodix/tests/disposable_claude_settings.json"
-DESKTOP_BIN = "/home/madede/BAGOMWA/PROJECTS/Kavodix/apps/desktop/target/debug/kadivox-desktop"
-WORK_DIR = "/home/madede/BAGOMWA/PROJECTS/Kavodix/tests/disposable_worktree"
-
-os.makedirs(WORK_DIR, exist_ok=True)
+LEGACY_SCRATCH_CLAUDE = "/home/madede/.gemini/antigravity-cli/brain/3bfcc449-0ed9-494d-99c3-fe7a0569d596/scratch/claude-install/node_modules/.bin/claude"
+CLAUDE_BIN = (
+    os.environ.get("CLAUDE_BIN")
+    or shutil.which("claude")
+    or (LEGACY_SCRATCH_CLAUDE if os.path.exists(LEGACY_SCRATCH_CLAUDE) else None)
+)
+REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+DESKTOP_BIN = os.environ.get(
+    "KADIVOX_DESKTOP_BIN",
+    os.path.join(REPO_ROOT, "apps", "desktop", "target", "debug", "kadivox-desktop"),
+)
 
 test_results = []
 
@@ -125,20 +127,79 @@ class MockAnthropicServer:
             self.server.server_close()
 
 
-def run_claude(prompt="test", timeout=12):
+def build_ephemeral_settings_file(hook_secret):
+    settings = {
+        "$schema": "https://json.schemastore.org/partial-claude-code-settings.json",
+        "hooks": {
+            "SessionStart": [
+                {
+                    "matcher": "startup|resume",
+                    "hooks": [
+                        {
+                            "type": "command",
+                            "command": (
+                                "curl -s -X POST http://127.0.0.1:4049/hooks/claude/session-start "
+                                "-H 'Content-Type: application/json' "
+                                f"-H 'X-Kadivox-Hook-Secret: {hook_secret}' -d @-"
+                            ),
+                        }
+                    ],
+                }
+            ],
+            "PermissionRequest": [
+                {
+                    "matcher": "*",
+                    "hooks": [
+                        {
+                            "type": "http",
+                            "url": "http://127.0.0.1:4049/hooks/claude/permission-request",
+                            "headers": {"X-Kadivox-Hook-Secret": hook_secret},
+                            "timeout": 5,
+                            "onFailure": "block",
+                        }
+                    ],
+                }
+            ],
+            "SessionEnd": [
+                {
+                    "matcher": "*",
+                    "hooks": [
+                        {
+                            "type": "http",
+                            "url": "http://127.0.0.1:4049/hooks/claude/session-end",
+                            "headers": {"X-Kadivox-Hook-Secret": hook_secret},
+                            "timeout": 5,
+                        }
+                    ],
+                }
+            ],
+        },
+    }
+    fd, path = tempfile.mkstemp(prefix="kadivox_claude_settings_", suffix=".json")
+    os.chmod(path, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as handle:
+        json.dump(settings, handle, indent=2)
+    return path
+
+
+def run_claude(settings_path, work_dir, prompt="test", timeout=12):
+    if not CLAUDE_BIN or not os.path.exists(CLAUDE_BIN):
+        raise RuntimeError(
+            "Claude Code CLI binary not found. Set CLAUDE_BIN or install `claude` on PATH."
+        )
     cmd = [
         CLAUDE_BIN,
-        '--settings', SETTINGS_PATH,
+        '--settings', settings_path,
         '-p', prompt
     ]
     env = {
-        'PATH': '/usr/bin:/bin',
+        'PATH': os.environ.get('PATH', '/usr/bin:/bin'),
         'ANTHROPIC_BASE_URL': 'http://127.0.0.1:8080',
         'ANTHROPIC_API_KEY': 'sk-ant-test-key-0001',
-        'USER': 'madede',
-        'HOME': '/home/madede'
+        'USER': os.environ.get('USER', 'developer'),
+        'HOME': os.environ.get('HOME', '/tmp')
     }
-    return subprocess.run(cmd, capture_output=True, text=True, env=env, cwd=WORK_DIR, timeout=timeout)
+    return subprocess.run(cmd, capture_output=True, text=True, env=env, cwd=work_dir, timeout=timeout)
 
 
 # =========================================================================
@@ -157,13 +218,18 @@ def main():
         record("0. Cloud Relay Health Check", False, f"Cloud relay not running on 8787: {e}")
         sys.exit(1)
 
-    # 2. Start Rust Desktop Daemon
+    # 2. Start Rust Desktop Daemon with ephemeral T-9 hook secret and temporary worktree
+    ephemeral_work_dir = tempfile.mkdtemp(prefix="kadivox_e2e_worktree_")
+    ephemeral_hook_secret = uuid.uuid4().hex + uuid.uuid4().hex
+    ephemeral_settings_path = build_ephemeral_settings_file(ephemeral_hook_secret)
+
     desktop_env = os.environ.copy()
     desktop_env["KADIVOX_INSTALLATION_ID"] = "inst_A"
     desktop_env["KADIVOX_LISTEN_ADDR"] = "127.0.0.1:4049"
     desktop_env["KADIVOX_CLOUD_URL"] = "ws://127.0.0.1:8787/ws"
     desktop_env["KADIVOX_AUTH_TOKEN"] = "token_desktop_instA"
     desktop_env["KADIVOX_APPROVAL_TIMEOUT_MS"] = "10000"
+    desktop_env["KADIVOX_HOOK_SECRET"] = ephemeral_hook_secret
 
     log("Starting Rust Kadivox Desktop Core daemon...")
     desktop_proc = subprocess.Popen(
@@ -184,6 +250,9 @@ def main():
     except Exception as e:
         record("1. Rust Desktop Core Health Check", False, f"Failed to reach desktop daemon: {e}")
         desktop_proc.terminate()
+        if os.path.exists(ephemeral_settings_path):
+            os.remove(ephemeral_settings_path)
+        shutil.rmtree(ephemeral_work_dir, ignore_errors=True)
         sys.exit(1)
 
     # Start Mock Anthropic SSE server
@@ -242,7 +311,7 @@ ws.on('message', (data) => {
         time.sleep(0.5)
 
         api_server.start(tool_to_request=("Bash", {"command": f"touch {approved_target}"}))
-        claude_run = run_claude("e2e allow test", timeout=12)
+        claude_run = run_claude(ephemeral_settings_path, ephemeral_work_dir, "e2e allow test", timeout=12)
         try:
             sim_proc.terminate()
             sim_out, sim_err = sim_proc.communicate(timeout=2)
@@ -309,7 +378,7 @@ ws.on('message', (data) => {
         time.sleep(0.5)
 
         api_server.start(tool_to_request=("Bash", {"command": f"touch {denied_target}"}))
-        claude_run2 = run_claude("e2e deny test", timeout=12)
+        _claude_run2 = run_claude(ephemeral_settings_path, ephemeral_work_dir, "e2e deny test", timeout=12)
         sim_proc2.terminate()
         api_server.stop()
 
@@ -366,7 +435,7 @@ ws.on('message', (data) => {
 
         api_server.start(tool_to_request=("Bash", {"command": f"touch {tampered_target}"}))
         # Hook timeout is 15s, so Claude Code will wait and time out / block because digest was rejected
-        claude_run3 = run_claude("e2e digest tamper test", timeout=14)
+        _claude_run3 = run_claude(ephemeral_settings_path, ephemeral_work_dir, "e2e digest tamper test", timeout=14)
         sim_proc3.terminate()
         api_server.stop()
 
@@ -425,7 +494,7 @@ ws.on('message', (data) => {
         time.sleep(0.5)
 
         api_server.start(tool_to_request=("Bash", {"command": f"touch {expired_target}"}))
-        claude_run4 = run_claude("e2e expiry test", timeout=14)
+        _claude_run4 = run_claude(ephemeral_settings_path, ephemeral_work_dir, "e2e expiry test", timeout=14)
         sim_proc4.terminate()
         api_server.stop()
 
@@ -452,7 +521,7 @@ ws.on('message', (data) => {
             desktop_proc.terminate()
 
         threading.Thread(target=kill_desktop, daemon=True).start()
-        claude_run5 = run_claude("e2e shutdown test", timeout=6)
+        _claude_run5 = run_claude(ephemeral_settings_path, ephemeral_work_dir, "e2e shutdown test", timeout=6)
         api_server.stop()
 
         shutdown_blocked = not os.path.exists(shutdown_target)
@@ -466,6 +535,9 @@ ws.on('message', (data) => {
         api_server.stop()
         if desktop_proc.poll() is None:
             desktop_proc.terminate()
+        if os.path.exists(ephemeral_settings_path):
+            os.remove(ephemeral_settings_path)
+        shutil.rmtree(ephemeral_work_dir, ignore_errors=True)
 
     log("\n=== Final Test Results Summary ===")
     total = len(test_results)

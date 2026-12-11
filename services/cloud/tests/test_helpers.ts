@@ -1,4 +1,4 @@
-import { ClientRole, WebSocketAttachment } from "../src/types.js";
+import { WebSocketAttachment } from "../src/types.js";
 import { registerMemoryTestToken, clearMemoryTestTokens } from "../src/auth/dev_auth.js";
 
 /**

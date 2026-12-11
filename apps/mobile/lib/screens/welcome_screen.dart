@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../auth/dev_auth.dart';
+import '../theme/theme.dart';
 import '../theme/tokens.dart';
 import 'connection_screen.dart';
 
@@ -13,6 +14,9 @@ class WelcomeScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = KadivoxPalette.of(context);
+    final textTheme = Theme.of(context).textTheme;
+
     return Scaffold(
       body: SafeArea(
         child: Padding(
@@ -20,84 +24,119 @@ class WelcomeScreen extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Spacer(flex: 2),
-              // Brand Icon
-              Center(
+              const SizedBox(height: KadivoxTokens.space32),
+              // Subtle top security posture eyebrow
+              Align(
+                alignment: Alignment.centerLeft,
                 child: Container(
-                  width: 80,
-                  height: 80,
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                   decoration: BoxDecoration(
-                    color: KadivoxTokens.primaryBlue.withAlpha(31),
-                    borderRadius: BorderRadius.circular(KadivoxTokens.radiusLarge),
-                    border: Border.all(color: KadivoxTokens.primaryBlue.withAlpha(76), width: 1.5),
+                    color: palette.surfaceElevated,
+                    borderRadius: BorderRadius.circular(KadivoxTokens.radiusPill),
+                    border: Border.all(color: palette.border),
                   ),
-                  child: const Icon(
-                    Icons.terminal_rounded,
-                    size: 40,
-                    color: KadivoxTokens.primaryBlue,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.verified_user_outlined, size: 13, color: palette.primary),
+                      const SizedBox(width: 6),
+                      Text(
+                        'FAIL-CLOSED SUPERVISION',
+                        style: TextStyle(
+                          color: palette.textSecondary,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 0.7,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),
-              const SizedBox(height: KadivoxTokens.space24),
-              // App Identity
-              Text(
-                'Kadivox',
-                textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+              const Spacer(flex: 2),
+              // Left-aligned editorial identity block (ADR-018 anti-slop layout pass)
+              Row(
+                children: [
+                  Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(
+                      color: palette.surface,
+                      borderRadius: BorderRadius.circular(KadivoxTokens.radiusMedium),
+                      border: Border.all(color: palette.border),
+                    ),
+                    child: Icon(
+                      Icons.terminal_rounded,
+                      size: 22,
+                      color: palette.primary,
+                    ),
+                  ),
+                  const SizedBox(width: KadivoxTokens.space12),
+                  Text(
+                    'Kadivox',
+                    style: textTheme.headlineMedium?.copyWith(
                       fontWeight: FontWeight.w800,
                       letterSpacing: -0.8,
                     ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: KadivoxTokens.space12),
+              Text(
+                'Mobile Companion for AI Coding Agents',
+                style: textTheme.titleLarge?.copyWith(
+                  color: palette.textPrimary,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
               const SizedBox(height: KadivoxTokens.space8),
               Text(
-                'Mobile Companion for AI Coding Agents',
-                textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: KadivoxTokens.darkTextSecondary,
-                      fontSize: 15,
-                    ),
+                'Review sensitive tool actions, verify SHA-256 digests, and approve or block local coding sessions without exposing credentials or opening remote shells.',
+                style: textTheme.bodyMedium?.copyWith(
+                  color: palette.textSecondary,
+                ),
               ),
-              const SizedBox(height: KadivoxTokens.space32),
-              // Core Purpose Card
+              const SizedBox(height: KadivoxTokens.space24),
+              // Workstation prerequisite callout
               Container(
                 padding: const EdgeInsets.all(KadivoxTokens.space16),
                 decoration: BoxDecoration(
-                  color: KadivoxTokens.darkSurface,
+                  color: palette.surface,
                   borderRadius: BorderRadius.circular(KadivoxTokens.radiusMedium),
-                  border: Border.all(color: KadivoxTokens.darkBorder),
+                  border: Border.all(color: palette.border),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Row(
                       children: [
-                        const Icon(Icons.info_outline, size: 18, color: KadivoxTokens.primaryBlue),
+                        Icon(Icons.computer_outlined, size: 17, color: palette.primary),
                         const SizedBox(width: 8),
                         Text(
                           'Kadivox Desktop Required',
-                          style: Theme.of(context).textTheme.titleLarge?.copyWith(fontSize: 14),
+                          style: textTheme.titleLarge?.copyWith(fontSize: 14),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 8),
+                    const SizedBox(height: 6),
                     Text(
-                      'Kadivox monitors supported local agents (such as Claude Code) and routes permission prompts directly to your authorized device.',
-                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(fontSize: 13),
+                      'Start Kadivox Desktop on your workstation to supervise Claude Code lifecycle hooks and forward bounded permission prompts to this device.',
+                      style: textTheme.bodyMedium?.copyWith(fontSize: 13),
                     ),
                   ],
                 ),
               ),
               const Spacer(flex: 3),
-              // Action Buttons
+              // Primary Action
               ElevatedButton(
                 key: const Key('connect_desktop_button'),
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: KadivoxTokens.primaryBlue,
+                  backgroundColor: palette.primary,
                   foregroundColor: Colors.white,
                 ),
                 onPressed: () {
                   Navigator.of(context).push(
-                    MaterialPageRoute(
+                    MaterialPageRoute<void>(
                       builder: (context) => ConnectionScreen(devAuth: devAuth),
                     ),
                   );
@@ -105,11 +144,10 @@ class WelcomeScreen extends StatelessWidget {
                 child: const Text('Connect to Desktop'),
               ),
               const SizedBox(height: KadivoxTokens.space12),
-              // Development Mode Notice
               Center(
                 child: Text(
-                  'Phase 05 Prototype • Production QR pairing deferred to Phase 06',
-                  style: Theme.of(context).textTheme.labelSmall?.copyWith(fontSize: 11),
+                  'Zero AI provider keys requested • Outbound TLS relay',
+                  style: textTheme.labelSmall?.copyWith(fontSize: 11),
                 ),
               ),
               const SizedBox(height: KadivoxTokens.space16),

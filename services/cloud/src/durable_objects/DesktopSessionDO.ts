@@ -6,9 +6,10 @@ import {
   ProtocolError,
   ProtocolErrorCode,
   AnyProtocolEnvelope,
-  KadivoxEnvelope,
   HandshakeWelcomeEnvelope,
-  HandshakeRejectEnvelope,
+  DesktopPresenceEnvelope,
+  SessionUpdateEnvelope,
+  ApprovalRequestEnvelope,
   ErrorResponseEnvelope,
 } from "@kadivox/protocol";
 import { Env, WebSocketAttachment } from "../types.js";
@@ -59,7 +60,7 @@ export class DesktopSessionDO {
 
     let auth: WebSocketAttachment;
     try {
-      auth = await authenticateTestToken(token, this.env.DB);
+      auth = await authenticateTestToken(token, this.env.DB, this.env);
     } catch (err) {
       const code = err instanceof ProtocolError ? err.code : ProtocolErrorCode.AUTH_INVALID_CREDENTIALS;
       const message = err instanceof Error ? err.message : String(err);
@@ -219,6 +220,11 @@ export class DesktopSessionDO {
           },
         };
         senderWs.send(serializeFrame(welcome));
+
+        // Synchronize durable session snapshot to newly connected/reconnected mobile clients
+        if (sender.role === "mobile") {
+          await this.syncStateToMobile(senderWs, sender);
+        }
         break;
       }
 
@@ -231,6 +237,11 @@ export class DesktopSessionDO {
             envelope.id
           );
           return;
+        }
+        await this.state.storage.put("desktop_presence", envelope);
+        if (envelope.payload.status === "offline") {
+          await this.state.storage.delete("active_sessions");
+          await this.state.storage.delete("pending_approvals");
         }
         // Broadcast presence to all authorized mobile devices
         this.broadcastToRole("mobile", serializeFrame(envelope));
@@ -247,6 +258,21 @@ export class DesktopSessionDO {
           );
           return;
         }
+        const activeSessions =
+          (await this.state.storage.get<Record<string, SessionUpdateEnvelope>>("active_sessions")) ?? {};
+        if (envelope.payload.status === "terminated") {
+          delete activeSessions[envelope.payload.session_id];
+          await this.removePendingApprovalsForSession(envelope.payload.session_id);
+        } else {
+          // Bound stored active sessions map defensively (max 64 concurrent entries)
+          const keys = Object.keys(activeSessions);
+          if (!activeSessions[envelope.payload.session_id] && keys.length >= 64) {
+            delete activeSessions[keys[0]];
+          }
+          activeSessions[envelope.payload.session_id] = envelope;
+        }
+        await this.state.storage.put("active_sessions", activeSessions);
+
         // Forward session updates to all connected mobile clients
         this.broadcastToRole("mobile", serializeFrame(envelope));
         break;
@@ -262,10 +288,19 @@ export class DesktopSessionDO {
           );
           return;
         }
+
+        // Persist non-expired approval request in DO storage so reconnecting/woken mobiles receive it
+        const now = Date.now();
+        const pendingApprovals = await this.loadActivePendingApprovals(now);
+        if (envelope.payload.expires_at > now) {
+          pendingApprovals[envelope.payload.request_id] = envelope;
+          await this.state.storage.put("pending_approvals", pendingApprovals);
+        }
+
         // Route to targeted mobile device, or broadcast to all paired mobiles if destination is generic
         const mobiles = this.state.getWebSockets("mobile");
         if (mobiles.length === 0) {
-          // No mobile companions currently connected
+          // No mobile companions currently connected; request remains cached until expires_at
           this.sendError(
             senderWs,
             ProtocolErrorCode.DESTINATION_UNREACHABLE,
@@ -330,6 +365,11 @@ export class DesktopSessionDO {
             envelope.id
           );
           return;
+        }
+        const pendingApprovals = await this.loadActivePendingApprovals(Date.now());
+        if (pendingApprovals[envelope.payload.request_id]) {
+          delete pendingApprovals[envelope.payload.request_id];
+          await this.state.storage.put("pending_approvals", pendingApprovals);
         }
         // Broadcast resolution to all paired mobile devices
         this.broadcastToRole("mobile", serializeFrame(envelope));
@@ -408,33 +448,150 @@ export class DesktopSessionDO {
   }
 
   /**
-   * Invoked upon WebSocket closure.
+   * Loads cached pending approvals from DO storage and prunes any entries whose TTL has elapsed.
+   * Ensures expired requests can never be revived upon mobile reconnection.
    */
-  async webSocketClose(ws: WebSocket, code: number, reason: string, wasClean: boolean): Promise<void> {
-    const attachment = ws.deserializeAttachment() as WebSocketAttachment | null;
-    if (attachment?.role === "desktop") {
-      // Desktop disconnected; broadcast offline presence to remaining mobile companions
-      const offlinePresence = {
+  private async loadActivePendingApprovals(
+    now: number
+  ): Promise<Record<string, ApprovalRequestEnvelope>> {
+    const stored =
+      (await this.state.storage.get<Record<string, ApprovalRequestEnvelope>>("pending_approvals")) ?? {};
+    let mutated = false;
+    for (const [reqId, reqEnv] of Object.entries(stored)) {
+      if (reqEnv.payload.expires_at <= now) {
+        delete stored[reqId];
+        mutated = true;
+      }
+    }
+    if (mutated) {
+      await this.state.storage.put("pending_approvals", stored);
+    }
+    return stored;
+  }
+
+  private async removePendingApprovalsForSession(sessionId: string): Promise<void> {
+    const stored =
+      (await this.state.storage.get<Record<string, ApprovalRequestEnvelope>>("pending_approvals")) ?? {};
+    let mutated = false;
+    for (const [reqId, reqEnv] of Object.entries(stored)) {
+      if (reqEnv.payload.session_id === sessionId) {
+        delete stored[reqId];
+        mutated = true;
+      }
+    }
+    if (mutated) {
+      await this.state.storage.put("pending_approvals", stored);
+    }
+  }
+
+  /**
+   * Replays current desktop presence, active sessions, and non-expired pending approvals
+   * to a newly connected or reconnected mobile socket.
+   */
+  private async syncStateToMobile(
+    mobileWs: WebSocket,
+    mobileAttachment: WebSocketAttachment
+  ): Promise<void> {
+    const activeDesktops = this.state.getWebSockets("desktop");
+    const activeSessions =
+      (await this.state.storage.get<Record<string, SessionUpdateEnvelope>>("active_sessions")) ?? {};
+    const storedPresence = await this.state.storage.get<DesktopPresenceEnvelope>("desktop_presence");
+
+    if (storedPresence) {
+      if (activeDesktops.length === 0 && storedPresence.payload.status !== "offline") {
+        const offlinePresence: DesktopPresenceEnvelope = {
+          v: PROTOCOL_VERSION,
+          id: `msg_sync_pres_${Date.now()}`,
+          type: "desktop.presence",
+          ts: Date.now(),
+          from: storedPresence.from,
+          to: mobileAttachment.clientId,
+          payload: {
+            status: "offline",
+            hostname: storedPresence.payload.hostname,
+            keep_awake_enabled: false,
+            active_agent_sessions: 0,
+          },
+        };
+        await this.state.storage.put("desktop_presence", offlinePresence);
+        mobileWs.send(serializeFrame(offlinePresence));
+      } else {
+        mobileWs.send(serializeFrame(storedPresence));
+      }
+    } else if (activeDesktops.length > 0) {
+      const synthesizedPresence: DesktopPresenceEnvelope = {
         v: PROTOCOL_VERSION,
-        id: `msg_disc_${Date.now()}`,
+        id: `msg_sync_pres_${Date.now()}`,
         type: "desktop.presence",
         ts: Date.now(),
-        from: attachment.clientId,
-        to: "mobile",
+        from: mobileAttachment.installationId,
+        to: mobileAttachment.clientId,
         payload: {
-          status: "offline",
+          status: "online",
           keep_awake_enabled: false,
-          active_agent_sessions: 0,
+          active_agent_sessions: Object.keys(activeSessions).length,
         },
       };
-      this.broadcastToRole("mobile", JSON.stringify(offlinePresence));
+      mobileWs.send(serializeFrame(synthesizedPresence));
+    }
+
+    if (activeDesktops.length > 0) {
+      for (const sessionEnv of Object.values(activeSessions)) {
+        mobileWs.send(serializeFrame(sessionEnv));
+      }
+
+      const pendingApprovals = await this.loadActivePendingApprovals(Date.now());
+      for (const approvalEnv of Object.values(pendingApprovals)) {
+        if (
+          approvalEnv.to === "*" ||
+          approvalEnv.to === "mobile" ||
+          approvalEnv.to === mobileAttachment.clientId
+        ) {
+          mobileWs.send(serializeFrame(approvalEnv));
+        }
+      }
+    }
+  }
+
+  /**
+   * Invoked upon WebSocket closure.
+   */
+  async webSocketClose(
+    ws: WebSocket,
+    _code: number,
+    _reason: string,
+    _wasClean: boolean
+  ): Promise<void> {
+    const attachment = ws.deserializeAttachment() as WebSocketAttachment | null;
+    if (attachment?.role === "desktop") {
+      const remainingDesktops = this.state.getWebSockets("desktop").filter((s) => s !== ws);
+      if (remainingDesktops.length === 0) {
+        // Desktop disconnected; clear active volatile session/approval caches and persist offline presence
+        const offlinePresence: DesktopPresenceEnvelope = {
+          v: PROTOCOL_VERSION,
+          id: `msg_disc_${Date.now()}`,
+          type: "desktop.presence",
+          ts: Date.now(),
+          from: attachment.clientId,
+          to: "mobile",
+          payload: {
+            status: "offline",
+            keep_awake_enabled: false,
+            active_agent_sessions: 0,
+          },
+        };
+        await this.state.storage.put("desktop_presence", offlinePresence);
+        await this.state.storage.delete("active_sessions");
+        await this.state.storage.delete("pending_approvals");
+        this.broadcastToRole("mobile", serializeFrame(offlinePresence));
+      }
     }
   }
 
   /**
    * Invoked upon WebSocket network error.
    */
-  async webSocketError(ws: WebSocket, error: unknown): Promise<void> {
+  async webSocketError(ws: WebSocket, _error: unknown): Promise<void> {
     // Clean up
     try {
       ws.close(1011, "Internal WebSocket error");

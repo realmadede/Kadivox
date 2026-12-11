@@ -1,0 +1,22 @@
+name: Feature / Architecture Proposal
+description: Propose an improvement aligned with Kadivox's security-first scope
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please review [REQUIREMENTS.md](https://github.com/realmadede/Kadivox/blob/main/REQUIREMENTS.md) (including explicit out-of-scope items such as remote shell execution and desktop streaming) before proposing new features.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or Use Case
+      description: What developer problem does this solve?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed Solution & Security Considerations
+      description: How does this fit Kadivox's fail-closed, least-privilege architecture?
+    validations:
+      required: true

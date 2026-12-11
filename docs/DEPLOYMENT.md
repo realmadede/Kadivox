@@ -54,12 +54,12 @@ Kadivox utilizes Cloudflare's serverless edge primitives to minimize operational
 ```
 
 ### 2.1 Component Responsibilities
-- **Cloudflare Workers (Web & API):** Handles landing page hosting, release manifests, download counting, OS pricing configuration, and payment webhooks.
+- **Cloudflare Workers (Web & API):** Handles open-source landing page hosting, release manifests, anonymous download counting, and pairing ticket endpoints.
 - **Cloudflare Durable Objects (`DesktopSessionDO`):** One Durable Object is instantiated per active `installation_id`. It coordinates WebSocket connections between the desktop and all paired mobile devices.
   - **WebSocket Hibernation Semantics:** Uses the Cloudflare WebSocket Hibernation API. When connections are idle (~10s of inactivity), Cloudflare evicts the DO's JavaScript execution context from memory.
   - **State Retention Rule:** In-memory instance variables (`this.state`, etc.) are wiped during hibernation! To survive memory eviction, `DesktopSessionDO` must tag WebSockets using `state.acceptWebSocket(ws, [tag])`, store per-socket connection metadata via `ws.serializeAttachment(data)`, and persist durable session data in the DO's transactional SQLite storage (`state.storage`).
   - **Message Routing:** When a message arrives, the DO wakes up, routes the message via `state.getWebSockets("mobile")`, and returns to idle.
-- **Cloudflare D1 (SQLite Database):** Stores persistent structured records (licence allocations, entitlements, paired devices, audit log).
+- **Cloudflare D1 (SQLite Database):** Stores persistent structured records (installations, paired devices, ephemeral pairing tickets, releases).
 - **Cloudflare R2 (Object Storage):** Stores desktop installer binaries (`.deb`, `.tar.gz`, `.AppImage`). Zero egress fees.
 
 ### 2.2 Local Development Workflow (Phase 03 Prototype)
@@ -147,13 +147,12 @@ Kadivox offers lifetime desktop software licences. Because cloud connectivity in
 - **Strict Corporate Firewalls:** While standard outbound HTTPS/TLS 1.3 traverses most firewalls, certain enterprise proxies and deep packet inspection (DPI) appliances intercept TLS or forbid the `Upgrade: websocket` header. In these environments, WebSocket relay connections will fail unless an HTTPS long-polling fallback is implemented.
 - **mDNS / Local Wi-Fi Isolation:** On many corporate guest networks, university Wi-Fi, and mobile hotspots, Access Point (AP) Client Isolation is enforced, preventing devices on the same Wi-Fi subnet from discovering or communicating with each other via mDNS. The hybrid architecture must treat LAN direct connections strictly as an opportunistic optimization, never as a guaranteed transport.
 
-### 4.3 Lifetime Licensing vs. Perpetual Cloud Guarantees
-- A lifetime desktop software licence grants permanent use of the Kadivox Desktop software. It **must not** be marketed as an unconditional promise of infinite, unlimited cloud relay bandwidth forever.
-- Kadivox cloud connectivity is operated under fair-use operational boundaries:
+### 4.3 Open-Source Hosting & Self-Hosting Boundaries (`ADR-019`)
+- Kadivox is free and open-source software under the MIT License; developers may either use the project's public hosted Cloudflare Relay or self-host `services/cloud` on their own Cloudflare account.
+- Public hosted relay connectivity operates under fair-use abuse-prevention boundaries:
   1. Maximum of 5 concurrent paired mobile devices per desktop installation.
   2. Rate limit of 60 relay messages per minute per installation to prevent bot abuse.
   3. Strict 64 KiB payload cap; high-volume file sync or unbounded diff streaming is rejected.
-  4. Measure actual monthly cost per 1,000 active developers during Phase 03/08 before committing to public SLAs.
 
 ---
 

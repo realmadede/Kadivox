@@ -10,11 +10,11 @@ This document defines the formal test suites, validation criteria, security nega
 
 | Component | Language / Framework | Mandatory Test Types | Pass Criteria | Status |
 |---|---|---|---|---|
-| **Protocol (`packages/protocol`)** | TypeScript / Vitest | Schema validation, serialization determinism (RFC 8785 canonical JSON), framing & 64 KiB boundary enforcement. | 100% schema validation across sample fixtures; identical canonical hashes. | **VERIFIED (12/12 PASS)** |
-| **Cloud Services (`services/cloud`)** | TypeScript / Vitest | Unit tests, Durable Object WebSocket routing, Hibernation tag routing, client identity verification, cross-tenant isolation, dev auth tokens, HTTP endpoints. | All DO routing, rejection, and isolation tests pass. | **VERIFIED (25/25 PASS)** |
-| **Desktop Companion (`apps/desktop`)** | Rust (`cargo test`) | Unit tests, approval state machine property tests, local hook HTTP parser tests, process interruption signals, RFC 8785 JCS test vectors. | 100% coverage on approval FSM transitions; zero warnings. | **VERIFIED (18/18 PASS)** |
-| **Mobile Application (`apps/mobile`)** | Dart / Flutter (`flutter test`) | Widget tests, pairing QR parser tests, biometric auth gating tests, approval UI state rendering, network reconnect tests. | Zero analyzer warnings (`flutter analyze`), pairing gate and decision signing test suites pass. | Phase 05 |
-| **Public Website (`apps/web`)** | Next.js / TypeScript | Type check (`tsc`), responsive rendering, OS-detection tests with manual platform override, release manifest rendering. | Type check passes; non-existent releases show "Coming Soon". | Phase 07 |
+| **Protocol (`packages/protocol`)** | TypeScript / Vitest | Schema validation, serialization determinism (RFC 8785 canonical JSON), framing & 64 KiB boundary enforcement. | 100% schema validation across sample fixtures; identical canonical hashes. | **VERIFIED (14/14 PASS)** |
+| **Cloud Services (`services/cloud`)** | TypeScript / Vitest | Unit tests, Durable Object WebSocket routing, Hibernation tag routing, reconnect state resync, client identity verification, cross-tenant isolation, fail-closed dev-auth guard, HTTP endpoints. | All DO routing, rejection, resync, and isolation tests pass. | **VERIFIED (29/29 PASS)** |
+| **Desktop Companion (`apps/desktop`)** | Rust (`cargo test`) | Unit tests, approval state machine property tests (`SEC-07`), UTF-8 preview bounding, `T-9` loopback hook secret auth, presence/session sync, RFC 8785 JCS test vectors. | 100% coverage on approval FSM transitions; zero warnings; zero `allow(dead_code)`. | **VERIFIED (16/16 PASS)** |
+| **Mobile Application (`apps/mobile`)** | Dart / Flutter (`flutter test`) | Widget tests (dark + light theme), protocol framing & JCS tests, approval UI state & disconnect uncertainty (`ADR-013`), in-place endpoint reconnect & `correlation_id` tests. | Zero analyzer warnings (`flutter analyze`), all unit and widget suites pass. | **VERIFIED (30/30 PASS)** |
+| **Public Website (`apps/web`)** | Next.js / TypeScript | Type check (`tsc`), responsive rendering, OS-detection tests with manual platform override, release manifest rendering, reduced-motion/transparency fallbacks (`ADR-018`). | Type check passes; non-existent releases show "Coming Soon". | Phase 08 |
 
 ### 1.1 Executed Phase 03 Test Suites
 1. **`@kadivox/protocol` (`packages/protocol/tests/protocol.test.ts` - 14 tests):**
@@ -74,7 +74,7 @@ Security cannot be verified solely through happy-path unit tests. The following 
 - [ ] **Test SEC-04 (Unknown Device Signing):** Sign a decision using an Ed25519 keypair not in the desktop's `authorized_devices.json`. Expected: Signature validation fails; request rejected with `AUTH_INVALID_SIGNATURE`.
 - [ ] **Test SEC-05 (Revoked Device Immediate Termination):** Revoke a device on Desktop. Send an approval signed by that device 100ms later. Expected: Decision rejected; Cloud Relay drops WebSocket.
 - [ ] **Test SEC-06 (Concurrent Race Resolution):** Pair two mobile devices. Submit "allow" from Device 1 and "deny" from Device 2 simultaneously (within 5ms). Expected: Exactly one decision wins (first-responder); second receives `REQUEST_ALREADY_RESOLVED`.
-- [ ] **Test SEC-07 (Truncated Command Blind Approval Policy):** Propose a 200-line Bash command exceeding 4 KiB. Send an approval decision from mobile without explicit truncation acknowledgment. Expected: Desktop rejects decision with `ACTION_TRUNCATED_BLOCKED` and requires direct desktop terminal review.
+- [x] **Test SEC-07 (Truncated Command Blind Approval Policy):** Propose a Bash command exceeding 50 lines / 4 KiB. Send an approval decision from mobile (even with `acknowledged_truncation: true`). Expected: Desktop rejects decision with `ACTION_TRUNCATED_BLOCKED` and requires direct desktop terminal review. Verified in Phase 05.1 (`test_sec_07_truncated_bash_blocked_even_with_ack` & `test_full_roundtrip_allow_deny_and_presence_session_sync`).
 - [x] **Test SEC-08 (Abrupt Daemon Crash & Connection Reset):** With Claude Code waiting on an active `PermissionRequest` HTTP hook, send `SIGKILL` to the Kadivox desktop daemon or abruptly close socket. Expected: TCP connection resets. Verified in Phase 02.2 (TEST-06 & TEST-07) and Phase 04 (`TEST E2E-05`).
 
 ### 2.2 Pairing & Key Exchange Security
@@ -84,8 +84,8 @@ Security cannot be verified solely through happy-path unit tests. The following 
 - [ ] **Test PAIR-04 (Single-Use Token Destruction):** Attempt to reuse a successfully paired ticket. Expected: Cloud returns 404/410; pairing ticket already deleted from D1.
 - [ ] **Test PAIR-05 (Transcript Tampering Detection):** Modify `ticket_id` or `installation_id` in transit during ephemeral key exchange. Expected: Transcript hash mismatch causes derived SAS codes to diverge; pairing is rejected by the user.
 
-### 2.3 Concurrency & Database Invariants
-- [ ] **Test DB-01 (Atomic Allocation Cap):** Spawn 100 concurrent HTTP requests attempting to claim free lifetime licences for Linux when remaining count is 1. Expected: Exactly 1 request succeeds; 99 requests fail with allocation exhausted. Total claimed never exceeds 25.
+### 2.3 Database & Pairing Ticket Invariants
+- [ ] **Test DB-01 (Atomic Pairing Ticket Burn Cap):** Spawn 20 concurrent requests with invalid invitation hashes against a single `ticket_id` (`max_attempts = 3`). Expected: Ticket burns permanently after 3 failed attempts; subsequent requests fail with 404/410 (`ADR-012`).
 
 ---
 

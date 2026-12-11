@@ -65,5 +65,41 @@ void main() {
       expect(errorState.isConnected, isFalse);
       expect(errorState.errorMessage, contains('401'));
     });
+
+    test('in-place endpoint switch preserves registered protocol callbacks and parses correlation_id', () {
+      final client = KadivoxWebSocketClient(
+        authProvider: auth,
+        wsUrl: 'ws://127.0.0.1:8787/ws',
+      );
+
+      String? observedErrorCode;
+      String? observedCorrelationId;
+      var presenceCallbacks = 0;
+
+      client.onDesktopPresence = (_) {
+        presenceCallbacks++;
+      };
+      client.onErrorResponse = (code, message, correlationId) {
+        observedErrorCode = code;
+        observedCorrelationId = correlationId;
+      };
+
+      // Update endpoint in place (disconnect + update URL without replacing client instance)
+      client.disconnect();
+      auth.updateHost(host: '10.0.2.2', port: 8787);
+      // Verify callback wiring remains bound and error.response reads `correlation_id`
+      client.handleRawFrameForTest(
+        '{"v":"1","id":"msg_p1","type":"desktop.presence","ts":1776123456789,"from":"inst_A","to":"dev_mobile_A1","payload":{"status":"online","hostname":"fedora-dev","keep_awake_enabled":false,"active_agent_sessions":1}}',
+      );
+      client.handleRawFrameForTest(
+        '{"v":"1","id":"msg_e1","type":"error.response","ts":1776123456790,"from":"inst_A","to":"dev_mobile_A1","payload":{"code":"ACTION_TRUNCATED_BLOCKED","message":"Blocked","correlation_id":"req_trunc_99","retryable":false}}',
+      );
+
+      expect(presenceCallbacks, equals(1));
+      expect(observedErrorCode, equals('ACTION_TRUNCATED_BLOCKED'));
+      expect(observedCorrelationId, equals('req_trunc_99'));
+
+      client.dispose();
+    });
   });
 }

@@ -254,5 +254,64 @@ void main() {
       // req_res_02 is still pending
       expect(approvalState.getItem('req_res_02')!.status, equals(ApprovalUiStatus.pending));
     });
+
+    test('transport disconnection transitions submitting approval to unknown uncertainty state (ADR-013)', () async {
+      final req = ApprovalRequestPayload(
+        requestId: 'req_uncertain_01',
+        sessionId: 'claude_sess_09',
+        cwd: '/home/dev/project',
+        toolName: 'Bash',
+        summary: 'Run migration',
+        toolInputPreview: {'command': 'npm run migrate'},
+        actionDigest: '4444555566667777888899990000aaaabbbbccccddddeeeeffff111122223333',
+        expiresAt: DateTime.now().millisecondsSinceEpoch + 60000,
+      );
+      approvalState.addRequest(req);
+
+      await approvalState.submitDecision(
+        requestId: 'req_uncertain_01',
+        decision: 'allow',
+      );
+      expect(approvalState.getItem('req_uncertain_01')!.status, equals(ApprovalUiStatus.submitting));
+
+      // Simulate socket drop before approval.resolved arrives
+      mockWs.simulateDisconnectionForTest('Socket hangup');
+      await Future<void>.delayed(Duration.zero);
+
+      final item = approvalState.getItem('req_uncertain_01')!;
+      expect(item.status, equals(ApprovalUiStatus.unknown));
+      expect(item.isSubmitting, isFalse);
+    });
+
+    test('correlated error.response unlocks submitting item appropriately', () async {
+      final req = ApprovalRequestPayload(
+        requestId: 'req_err_corr_01',
+        sessionId: 'claude_sess_10',
+        cwd: '/home/dev/project',
+        toolName: 'FileEdit',
+        summary: 'Edit file',
+        toolInputPreview: {'preview': 'truncated'},
+        isTruncated: true,
+        actionDigest: '555566667777888899990000aaaabbbbccccddddeeeeffff1111222233334444',
+        expiresAt: DateTime.now().millisecondsSinceEpoch + 60000,
+      );
+      approvalState.addRequest(req);
+
+      await approvalState.submitDecision(
+        requestId: 'req_err_corr_01',
+        decision: 'allow',
+      );
+      expect(approvalState.getItem('req_err_corr_01')!.status, equals(ApprovalUiStatus.submitting));
+
+      approvalState.handleErrorResponse(
+        'ACTION_TRUNCATED_BLOCKED',
+        'Blocked by desktop policy',
+        'req_err_corr_01',
+      );
+
+      final item = approvalState.getItem('req_err_corr_01')!;
+      expect(item.status, equals(ApprovalUiStatus.denied));
+      expect(item.isSubmitting, isFalse);
+    });
   });
 }

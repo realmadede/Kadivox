@@ -137,5 +137,17 @@ void main() {
 
       approvalState.dispose();
     });
+
+    testWidgets('Light theme renders semantic palette without contrast errors', (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: KadivoxTheme.lightTheme,
+          home: WelcomeScreen(devAuth: devAuth),
+        ),
+      );
+
+      expect(find.text('Kadivox'), findsOneWidget);
+      expect(find.byKey(const Key('connect_desktop_button')), findsOneWidget);
+    });
   });
 }

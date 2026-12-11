@@ -1,8 +1,8 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
-use tokio::sync::{oneshot, Mutex};
 use thiserror::Error;
+use tokio::sync::{oneshot, Mutex};
 use tracing::{debug, info, warn};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -45,11 +45,25 @@ pub enum FsmError {
     #[error("Action digest mismatch: expected {expected}, got {received}")]
     DigestMismatch { expected: String, received: String },
 
+    #[error("Remote approval blocked for truncated '{tool_name}' action; review directly on desktop")]
+    TruncatedActionBlocked { tool_name: String },
+
     #[error("Invalid decision behavior: expected 'allow' or 'deny', got {0}")]
     InvalidDecisionBehavior(String),
+}
 
-    #[error("Unauthorized decision source: {0}")]
-    UnauthorizedSource(String),
+impl FsmError {
+    pub fn protocol_error_code(&self) -> &'static str {
+        match self {
+            FsmError::RequestNotFound(_) => "SESSION_NOT_FOUND",
+            FsmError::AlreadyResolved(_) => "REQUEST_ALREADY_RESOLVED",
+            FsmError::Expired(_, _) => "REQUEST_EXPIRED",
+            FsmError::SessionMismatch { .. } => "SESSION_NOT_FOUND",
+            FsmError::DigestMismatch { .. } => "DIGEST_MISMATCH",
+            FsmError::TruncatedActionBlocked { .. } => "ACTION_TRUNCATED_BLOCKED",
+            FsmError::InvalidDecisionBehavior(_) => "INVALID_MESSAGE",
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -65,6 +79,7 @@ pub struct PendingApproval {
     pub session_id: String,
     pub tool_name: String,
     pub action_digest: String,
+    pub is_truncated: bool,
     pub created_at: Instant,
     pub expires_at: Instant,
     pub expires_at_epoch_ms: u64,
@@ -74,28 +89,47 @@ pub struct PendingApproval {
 
 #[derive(Clone)]
 pub struct ApprovalManager {
-    installation_id: String,
     pending: Arc<Mutex<HashMap<String, PendingApproval>>>,
     default_timeout: Duration,
 }
 
 impl ApprovalManager {
-    pub fn new(installation_id: String, default_timeout_ms: u64) -> Self {
+    pub fn new(default_timeout_ms: u64) -> Self {
         Self {
-            installation_id,
             pending: Arc::new(Mutex::new(HashMap::new())),
             default_timeout: Duration::from_millis(default_timeout_ms),
         }
     }
 
-    /// Registers a new pending approval request.
-    /// Returns a oneshot receiver that will receive the final DecisionResult.
+    /// Registers a new pending approval request (non-truncated default convenience).
     pub async fn create_pending_request(
         &self,
         request_id: String,
         session_id: String,
         tool_name: String,
         action_digest: String,
+        timeout: Option<Duration>,
+    ) -> (oneshot::Receiver<DecisionResult>, u64) {
+        self.create_pending_request_with_policy(
+            request_id,
+            session_id,
+            tool_name,
+            action_digest,
+            false,
+            timeout,
+        )
+        .await
+    }
+
+    /// Registers a new pending approval request with explicit truncation metadata policy.
+    /// Returns a oneshot receiver that will receive the final DecisionResult.
+    pub async fn create_pending_request_with_policy(
+        &self,
+        request_id: String,
+        session_id: String,
+        tool_name: String,
+        action_digest: String,
+        is_truncated: bool,
         timeout: Option<Duration>,
     ) -> (oneshot::Receiver<DecisionResult>, u64) {
         let duration = timeout.unwrap_or(self.default_timeout);
@@ -115,6 +149,7 @@ impl ApprovalManager {
             session_id,
             tool_name,
             action_digest,
+            is_truncated,
             created_at: now,
             expires_at,
             expires_at_epoch_ms,
@@ -123,19 +158,25 @@ impl ApprovalManager {
         };
 
         let mut lock = self.pending.lock().await;
+        // Prune old terminal entries (> 10 minutes old) when map exceeds 256 items
+        if lock.len() >= 256 {
+            let retention = Duration::from_secs(600);
+            lock.retain(|_, entry| {
+                entry.state == ApprovalState::Pending
+                    || now.saturating_duration_since(entry.created_at) < retention
+            });
+        }
+
         lock.insert(request_id.clone(), pending_approval);
-        debug!("Registered pending approval request: {}", request_id);
+        debug!(
+            "Registered pending approval request: {} (truncated={})",
+            request_id, is_truncated
+        );
 
         (rx, expires_at_epoch_ms)
     }
 
-    /// Resolves an active pending approval request with a validated decision.
-    /// Performs strict state machine checks:
-    /// - Checks request exists
-    /// - Checks state is currently Pending (rejects duplicate decisions or replay attempts)
-    /// - Checks request has not expired
-    /// - Checks session_id and action_digest exact matches
-    /// - Atomically transitions state and delivers decision to waiting hook receiver
+    /// Resolves an active pending approval request with a validated decision (unacknowledged truncation default).
     pub async fn resolve_decision(
         &self,
         request_id: &str,
@@ -145,6 +186,36 @@ impl ApprovalManager {
         message: Option<String>,
         from_device: &str,
         decision_ts: u64,
+    ) -> Result<DecisionResult, FsmError> {
+        self.resolve_decision_with_ack(
+            request_id,
+            session_id,
+            action_digest,
+            decision,
+            message,
+            from_device,
+            decision_ts,
+            false,
+        )
+        .await
+    }
+
+    /// Resolves an active pending approval request with explicit truncation acknowledgment check.
+    /// Enforces ADR-017 / SEC-07:
+    /// - Remote `allow` on truncated `Bash` actions is strictly prohibited even if acknowledged.
+    /// - Remote `allow` on truncated non-`Bash` actions requires `acknowledged_truncation == true`.
+    /// - Remote `deny` is always permitted.
+    #[allow(clippy::too_many_arguments)]
+    pub async fn resolve_decision_with_ack(
+        &self,
+        request_id: &str,
+        session_id: &str,
+        action_digest: &str,
+        decision: &str,
+        message: Option<String>,
+        from_device: &str,
+        decision_ts: u64,
+        acknowledged_truncation: bool,
     ) -> Result<DecisionResult, FsmError> {
         let mut lock = self.pending.lock().await;
 
@@ -213,7 +284,21 @@ impl ApprovalManager {
             other => return Err(FsmError::InvalidDecisionBehavior(other.to_string())),
         };
 
-        // 6. Transition state atomically
+        // 6. ADR-017 / SEC-07 Truncation Concealment Policy guard
+        if allow && entry.is_truncated {
+            let is_bash = entry.tool_name.eq_ignore_ascii_case("bash");
+            if is_bash || !acknowledged_truncation {
+                warn!(
+                    "Blocked remote allow for truncated '{}' request {} (ack={})",
+                    entry.tool_name, request_id, acknowledged_truncation
+                );
+                return Err(FsmError::TruncatedActionBlocked {
+                    tool_name: entry.tool_name.clone(),
+                });
+            }
+        }
+
+        // 7. Transition state atomically
         entry.state = if allow {
             ApprovalState::Approved
         } else {
@@ -227,7 +312,7 @@ impl ApprovalManager {
             resolved_at: now_epoch_ms,
         };
 
-        // 7. Dispatch to waiting hook handler
+        // 8. Dispatch to waiting hook handler
         if let Some(tx) = entry.decision_sender.take() {
             let _ = tx.send(result.clone());
         }
@@ -267,17 +352,20 @@ impl ApprovalManager {
         None
     }
 
-    /// Cancels or interrupts all pending requests for a specific session
-    pub async fn interrupt_session(&self, session_id: &str) {
+    /// Cancels or interrupts all pending requests for a specific session.
+    /// Returns the request IDs that were transitioned to Interrupted.
+    pub async fn interrupt_session(&self, session_id: &str) -> Vec<String> {
         let mut lock = self.pending.lock().await;
         let now_epoch_ms = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .unwrap_or_default()
             .as_millis() as u64;
 
+        let mut interrupted_ids = Vec::new();
         for entry in lock.values_mut() {
             if entry.session_id == session_id && entry.state == ApprovalState::Pending {
                 entry.state = ApprovalState::Interrupted;
+                interrupted_ids.push(entry.request_id.clone());
                 if let Some(tx) = entry.decision_sender.take() {
                     let _ = tx.send(DecisionResult {
                         allow: false,
@@ -288,19 +376,23 @@ impl ApprovalManager {
                 }
             }
         }
+        interrupted_ids
     }
 
-    /// Clean shutdown: fails closed all pending requests
-    pub async fn shutdown(&self) {
+    /// Clean shutdown: fails closed all pending requests.
+    /// Returns `(request_id, session_id)` pairs that were cancelled.
+    pub async fn shutdown(&self) -> Vec<(String, String)> {
         let mut lock = self.pending.lock().await;
         let now_epoch_ms = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .unwrap_or_default()
             .as_millis() as u64;
 
+        let mut cancelled = Vec::new();
         for entry in lock.values_mut() {
             if entry.state == ApprovalState::Pending {
                 entry.state = ApprovalState::Cancelled;
+                cancelled.push((entry.request_id.clone(), entry.session_id.clone()));
                 if let Some(tx) = entry.decision_sender.take() {
                     let _ = tx.send(DecisionResult {
                         allow: false,
@@ -311,6 +403,7 @@ impl ApprovalManager {
                 }
             }
         }
+        cancelled
     }
 
     pub async fn get_state(&self, request_id: &str) -> Option<ApprovalState> {
@@ -330,7 +423,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_fsm_allow_lifecycle() {
-        let manager = ApprovalManager::new("inst_A".to_string(), 90_000);
+        let manager = ApprovalManager::new(90_000);
         let (rx, expires_at) = manager
             .create_pending_request(
                 "req_001".to_string(),
@@ -368,7 +461,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_fsm_rejects_duplicate_decision() {
-        let manager = ApprovalManager::new("inst_A".to_string(), 90_000);
+        let manager = ApprovalManager::new(90_000);
         let (_rx, expires_at) = manager
             .create_pending_request(
                 "req_002".to_string(),
@@ -380,33 +473,37 @@ mod tests {
             .await;
 
         // First resolution succeeds
-        let res1 = manager.resolve_decision(
-            "req_002",
-            "sess_001",
-            "digest_abc",
-            "allow",
-            None,
-            "dev_mobile_001",
-            expires_at - 1000,
-        ).await;
+        let res1 = manager
+            .resolve_decision(
+                "req_002",
+                "sess_001",
+                "digest_abc",
+                "allow",
+                None,
+                "dev_mobile_001",
+                expires_at - 1000,
+            )
+            .await;
         assert!(res1.is_ok());
 
         // Duplicate decision rejected
-        let res2 = manager.resolve_decision(
-            "req_002",
-            "sess_001",
-            "digest_abc",
-            "deny",
-            None,
-            "dev_mobile_001",
-            expires_at - 1000,
-        ).await;
+        let res2 = manager
+            .resolve_decision(
+                "req_002",
+                "sess_001",
+                "digest_abc",
+                "deny",
+                None,
+                "dev_mobile_001",
+                expires_at - 1000,
+            )
+            .await;
         assert_eq!(res2, Err(FsmError::AlreadyResolved(ApprovalState::Approved)));
     }
 
     #[tokio::test]
     async fn test_fsm_rejects_digest_mismatch() {
-        let manager = ApprovalManager::new("inst_A".to_string(), 90_000);
+        let manager = ApprovalManager::new(90_000);
         let (_rx, expires_at) = manager
             .create_pending_request(
                 "req_003".to_string(),
@@ -417,27 +514,33 @@ mod tests {
             )
             .await;
 
-        let err = manager.resolve_decision(
-            "req_003",
-            "sess_001",
-            "digest_TAMPERED",
-            "allow",
-            None,
-            "dev_mobile_001",
-            expires_at - 1000,
-        ).await.unwrap_err();
+        let err = manager
+            .resolve_decision(
+                "req_003",
+                "sess_001",
+                "digest_TAMPERED",
+                "allow",
+                None,
+                "dev_mobile_001",
+                expires_at - 1000,
+            )
+            .await
+            .unwrap_err();
 
-        assert_eq!(err, FsmError::DigestMismatch {
-            expected: "digest_correct".to_string(),
-            received: "digest_TAMPERED".to_string(),
-        });
+        assert_eq!(
+            err,
+            FsmError::DigestMismatch {
+                expected: "digest_correct".to_string(),
+                received: "digest_TAMPERED".to_string(),
+            }
+        );
         // Still pending
         assert_eq!(manager.get_state("req_003").await, Some(ApprovalState::Pending));
     }
 
     #[tokio::test]
     async fn test_fsm_rejects_expired_decision() {
-        let manager = ApprovalManager::new("inst_A".to_string(), 10); // 10ms timeout
+        let manager = ApprovalManager::new(10); // 10ms timeout
         let (rx, expires_at) = manager
             .create_pending_request(
                 "req_004".to_string(),
@@ -450,15 +553,18 @@ mod tests {
 
         tokio::time::sleep(Duration::from_millis(20)).await;
 
-        let err = manager.resolve_decision(
-            "req_004",
-            "sess_001",
-            "digest_abc",
-            "allow",
-            None,
-            "dev_mobile_001",
-            expires_at + 100, // Late timestamp
-        ).await.unwrap_err();
+        let err = manager
+            .resolve_decision(
+                "req_004",
+                "sess_001",
+                "digest_abc",
+                "allow",
+                None,
+                "dev_mobile_001",
+                expires_at + 100, // Late timestamp
+            )
+            .await
+            .unwrap_err();
 
         match err {
             FsmError::Expired(_, _) => (),
@@ -468,5 +574,111 @@ mod tests {
         // Receiver got fail-closed denial
         let rx_res = rx.await.unwrap();
         assert!(!rx_res.allow);
+    }
+
+    #[tokio::test]
+    async fn test_sec_07_truncated_bash_blocked_even_with_ack() {
+        let manager = ApprovalManager::new(90_000);
+        let (rx, expires_at) = manager
+            .create_pending_request_with_policy(
+                "req_trunc_bash".to_string(),
+                "sess_001".to_string(),
+                "Bash".to_string(),
+                "digest_trunc".to_string(),
+                true,
+                None,
+            )
+            .await;
+
+        // Even if acknowledged_truncation == true, remote allow on truncated Bash is blocked
+        let err = manager
+            .resolve_decision_with_ack(
+                "req_trunc_bash",
+                "sess_001",
+                "digest_trunc",
+                "allow",
+                None,
+                "dev_mobile_001",
+                expires_at - 1000,
+                true,
+            )
+            .await
+            .unwrap_err();
+
+        assert_eq!(
+            err,
+            FsmError::TruncatedActionBlocked {
+                tool_name: "Bash".to_string()
+            }
+        );
+        assert_eq!(err.protocol_error_code(), "ACTION_TRUNCATED_BLOCKED");
+        assert_eq!(manager.get_state("req_trunc_bash").await, Some(ApprovalState::Pending));
+
+        // Remote deny on truncated Bash MUST succeed
+        let deny_res = manager
+            .resolve_decision_with_ack(
+                "req_trunc_bash",
+                "sess_001",
+                "digest_trunc",
+                "deny",
+                Some("Blocked truncated command".to_string()),
+                "dev_mobile_001",
+                expires_at - 1000,
+                false,
+            )
+            .await
+            .unwrap();
+
+        assert!(!deny_res.allow);
+        assert_eq!(manager.get_state("req_trunc_bash").await, Some(ApprovalState::Denied));
+        let rx_res = rx.await.unwrap();
+        assert!(!rx_res.allow);
+    }
+
+    #[tokio::test]
+    async fn test_sec_07_truncated_non_bash_requires_explicit_ack() {
+        let manager = ApprovalManager::new(90_000);
+        let (_rx, expires_at) = manager
+            .create_pending_request_with_policy(
+                "req_trunc_edit".to_string(),
+                "sess_001".to_string(),
+                "FileEdit".to_string(),
+                "digest_edit".to_string(),
+                true,
+                None,
+            )
+            .await;
+
+        // Unacknowledged allow rejected
+        let err = manager
+            .resolve_decision_with_ack(
+                "req_trunc_edit",
+                "sess_001",
+                "digest_edit",
+                "allow",
+                None,
+                "dev_mobile_001",
+                expires_at - 1000,
+                false,
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(err.protocol_error_code(), "ACTION_TRUNCATED_BLOCKED");
+
+        // Acknowledged allow on non-Bash succeeds
+        let ok = manager
+            .resolve_decision_with_ack(
+                "req_trunc_edit",
+                "sess_001",
+                "digest_edit",
+                "allow",
+                None,
+                "dev_mobile_001",
+                expires_at - 1000,
+                true,
+            )
+            .await
+            .unwrap();
+        assert!(ok.allow);
     }
 }

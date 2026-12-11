@@ -2,7 +2,13 @@
 name = "kadivox-desktop"
 version = "0.1.0"
 edition = "2021"
+license = "MIT"
 description = "Kadivox Desktop Core - Linux Background Companion for Local AI Coding Agents"
+repository = "https://github.com/realmadede/Kadivox"
+homepage = "https://github.com/realmadede/Kadivox"
+readme = "../../README.md"
+keywords = ["ai-agents", "claude-code", "security", "companion", "daemon"]
+categories = ["command-line-utilities", "authentication"]
 
 [dependencies]
 tokio = { version = "1.43", features = ["full"] }

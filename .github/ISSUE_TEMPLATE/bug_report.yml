@@ -1,0 +1,45 @@
+name: Bug Report
+description: Report a reproducible defect in Desktop, Mobile, Cloud Relay, or Protocol
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        > **Security Note:** Do **not** report security vulnerabilities here. Use [Private Vulnerability Reporting](https://github.com/realmadede/Kadivox/security/advisories/new).
+  - type: dropdown
+    id: component
+    attributes:
+      label: Component
+      options:
+        - apps/desktop (Rust Daemon)
+        - apps/mobile (Flutter Companion)
+        - services/cloud (Cloudflare Workers / Durable Object)
+        - packages/protocol (Protocol v1 Contracts)
+        - apps/web (Website)
+        - docs / CI
+    validations:
+      required: true
+  - type: textarea
+    id: summary
+    attributes:
+      label: What happened?
+      description: Concise description of the observed behavior vs. expected behavior.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to Reproduce
+      placeholder: |
+        1. Start ...
+        2. Send ...
+        3. Observe ...
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      placeholder: "e.g., Ubuntu 24.04, Rust 1.85, Flutter 3.27, Claude Code v2.1.299"
+    validations:
+      required: true

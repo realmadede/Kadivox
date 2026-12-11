@@ -36,7 +36,7 @@ async function run() {
       headers: { Authorization: "Bearer token_invalid_xyz" },
     });
     const rejected = await new Promise<boolean>((resolve) => {
-      wsUnauth.on("unexpected-response", (req, res) => {
+      wsUnauth.on("unexpected-response", (_req, res) => {
         resolve(res.statusCode === 401);
       });
       wsUnauth.on("open", () => resolve(false));

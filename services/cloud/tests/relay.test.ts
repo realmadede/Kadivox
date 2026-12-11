@@ -10,7 +10,6 @@ import {
   PROTOCOL_VERSION,
   MAX_FRAME_SIZE_BYTES,
   ProtocolErrorCode,
-  serializeFrame,
   parseFrame,
 } from "@kadivox/protocol";
 
@@ -473,6 +472,164 @@ describe("DesktopSessionDO - Cloudflare Durable Object Relay Prototype", () => {
       await expect(
         reconstructedDO.webSocketMessage(desktopWs as unknown as WebSocket, pingPresence)
       ).resolves.not.toThrow();
+    });
+
+    it("rejects dev tokens inside DO when ENVIRONMENT is production", async () => {
+      const prodDO = new DesktopSessionDO(
+        mockState as unknown as DurableObjectState,
+        {
+          ...mockEnv,
+          ENVIRONMENT: "production",
+          DEV_AUTH_ENABLED: "true",
+        }
+      );
+
+      const req = new Request("https://relay.kadivox.com/ws", {
+        headers: {
+          Upgrade: "websocket",
+          "X-Auth-Token": "token_desktop_instA",
+        },
+      });
+      const res = await prodDO.fetch(req);
+      expect(res.status).toBe(401);
+    });
+
+    it("resynchronizes presence, active sessions, and non-expired pending approvals to late-joining mobile", async () => {
+      const desktopWs = await connectClient("token_desktop_instA");
+      const now = Date.now();
+
+      // 1. Desktop emits online presence, active session, one valid pending approval, and one already-expiring approval
+      await sessionDO.webSocketMessage(
+        desktopWs as unknown as WebSocket,
+        JSON.stringify({
+          v: PROTOCOL_VERSION,
+          id: "msg_pres_late_1",
+          type: "desktop.presence",
+          ts: now,
+          from: "inst_A",
+          to: "mobile",
+          payload: {
+            status: "online",
+            hostname: "linux-workstation",
+            keep_awake_enabled: false,
+            active_agent_sessions: 1,
+          },
+        })
+      );
+
+      await sessionDO.webSocketMessage(
+        desktopWs as unknown as WebSocket,
+        JSON.stringify({
+          v: PROTOCOL_VERSION,
+          id: "msg_sess_late_1",
+          type: "session.update",
+          ts: now,
+          from: "inst_A",
+          to: "mobile",
+          payload: {
+            session_id: "sess_late_001",
+            agent_type: "claude-code",
+            cwd: "/home/dev/kavodix",
+            status: "waiting_approval",
+            last_activity_ts: now,
+            active_tool: "Bash",
+          },
+        })
+      );
+
+      await sessionDO.webSocketMessage(
+        desktopWs as unknown as WebSocket,
+        JSON.stringify({
+          v: PROTOCOL_VERSION,
+          id: "msg_req_active_1",
+          type: "approval.request",
+          ts: now,
+          from: "inst_A",
+          to: "mobile",
+          payload: {
+            request_id: "req_active_late",
+            session_id: "sess_late_001",
+            cwd: "/home/dev/kavodix",
+            tool_name: "Bash",
+            summary: "cargo test",
+            tool_input_preview: { command: "cargo test" },
+            is_truncated: false,
+            action_digest: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            expires_at: now + 60000,
+          },
+        })
+      );
+
+      await sessionDO.webSocketMessage(
+        desktopWs as unknown as WebSocket,
+        JSON.stringify({
+          v: PROTOCOL_VERSION,
+          id: "msg_req_expired_1",
+          type: "approval.request",
+          ts: now - 10000,
+          from: "inst_A",
+          to: "mobile",
+          payload: {
+            request_id: "req_expired_late",
+            session_id: "sess_late_001",
+            cwd: "/home/dev/kavodix",
+            tool_name: "Bash",
+            summary: "expired command",
+            tool_input_preview: { command: "echo old" },
+            is_truncated: false,
+            action_digest: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            expires_at: now - 1, // Already expired — must NOT be replayed
+          },
+        })
+      );
+
+      // 2. Reconstruct DO to simulate Hibernation memory eviction before mobile connects
+      const wakingDO = new DesktopSessionDO(
+        mockState as unknown as DurableObjectState,
+        mockEnv
+      );
+
+      // 3. Mobile connects late and sends handshake.hello
+      const reqMobile = new Request("https://relay.kadivox.com/ws", {
+        headers: {
+          Upgrade: "websocket",
+          "X-Auth-Token": "token_mobile_A1",
+        },
+      });
+      const resMobile = await wakingDO.fetch(reqMobile);
+      expect(resMobile.status).toBe(101);
+      const mobileWs = mockState.acceptedSockets[mockState.acceptedSockets.length - 1];
+
+      await wakingDO.webSocketMessage(
+        mobileWs as unknown as WebSocket,
+        JSON.stringify({
+          v: PROTOCOL_VERSION,
+          id: "msg_m_hello",
+          type: "handshake.hello",
+          ts: Date.now(),
+          from: "dev_mobile_A1",
+          to: "cloud",
+          payload: {
+            supported_versions: ["1"],
+            client_type: "mobile",
+            client_version: "0.1.0",
+            platform: "android",
+          },
+        })
+      );
+
+      const parsedMsgs = mobileWs.sentMessages.map((raw) => parseFrame(raw));
+      expect(parsedMsgs.map((m) => m.type)).toEqual([
+        "handshake.welcome",
+        "desktop.presence",
+        "session.update",
+        "approval.request",
+      ]);
+
+      const syncedApproval = parsedMsgs.find((m) => m.type === "approval.request");
+      expect(syncedApproval?.type === "approval.request" && syncedApproval.payload.request_id).toBe(
+        "req_active_late"
+      );
     });
   });
 });

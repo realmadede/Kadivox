@@ -219,7 +219,8 @@ The service separates core responsibilities into decoupled modules:
   - `KADIVOX_INSTALLATION_ID`: Installation UUID (default `inst_A`).
   - `KADIVOX_AUTH_TOKEN`: Development token (default `token_desktop_instA`).
   - `KADIVOX_APPROVAL_TIMEOUT_MS`: Default request TTL (default `90000`).
-- **Stopping the daemon:** Send `SIGINT` (Ctrl+C) or `SIGTERM`. The daemon stops listening, fails closed all active pending requests with explicit denials, disconnects the WebSocket cleanly, and terminates.
+  - `KADIVOX_HOOK_SECRET`: Shared local loopback hook secret (`X-Kadivox-Hook-Secret`). If omitted, the daemon generates a fresh 256-bit secret at startup and writes it with `0600` permissions to `$XDG_RUNTIME_DIR/kadivox-hook.secret` (or `/tmp/kadivox-hook.secret`).
+- **Stopping the daemon:** Send `SIGINT` (Ctrl+C) or `SIGTERM`. The daemon stops listening, fails closed all active pending requests with explicit denials (broadcasting `approval.resolved` and offline `desktop.presence`), removes any ephemeral runtime secret file, disconnects the WebSocket cleanly, and terminates.
 
 ### 8.3 Disposable Claude Code Project Hook Configuration
 To attach a test workspace to Kadivox Desktop without modifying global developer settings:
@@ -233,7 +234,7 @@ Create `.claude/settings.json` (or pass `--settings <path>`):
         "hooks": [
           {
             "type": "command",
-            "command": "curl -s -X POST http://127.0.0.1:4049/hooks/claude/session-start -H 'Content-Type: application/json' -d @-"
+            "command": "curl -s -X POST http://127.0.0.1:4049/hooks/claude/session-start -H 'Content-Type: application/json' -H \"X-Kadivox-Hook-Secret: $KADIVOX_HOOK_SECRET\" -d @-"
           }
         ]
       }
@@ -245,6 +246,10 @@ Create `.claude/settings.json` (or pass `--settings <path>`):
           {
             "type": "http",
             "url": "http://127.0.0.1:4049/hooks/claude/permission-request",
+            "headers": {
+              "X-Kadivox-Hook-Secret": "$KADIVOX_HOOK_SECRET"
+            },
+            "allowedEnvVars": ["KADIVOX_HOOK_SECRET"],
             "timeout": 120,
             "onFailure": "block"
           }
@@ -258,6 +263,10 @@ Create `.claude/settings.json` (or pass `--settings <path>`):
           {
             "type": "http",
             "url": "http://127.0.0.1:4049/hooks/claude/session-end",
+            "headers": {
+              "X-Kadivox-Hook-Secret": "$KADIVOX_HOOK_SECRET"
+            },
+            "allowedEnvVars": ["KADIVOX_HOOK_SECRET"],
             "timeout": 5
           }
         ]
